@@ -7,6 +7,7 @@ import { EmailNotificationService } from '../services/EmailNotificationService';
 import { CandidateProfile } from '../models/CandidateProfile';
 import { Notification } from '../models/Notification';
 import { encrypt } from '../utils/crypto';
+import { isRestrictedHost } from '../utils/network';
 
 const emailMonitoringService = new EmailMonitoringService();
 
@@ -30,6 +31,16 @@ export class EmailController {
     }
 
     const numericPort = Number(port) || 465;
+    if (!Number.isInteger(numericPort) || numericPort < 1 || numericPort > 65535) {
+      res.status(400).json({ success: false, message: 'Invalid SMTP port.' });
+      return;
+    }
+
+    if (await isRestrictedHost(String(host), { resolveDns: true })) {
+      res.status(400).json({ success: false, message: 'Restricted or private SMTP host is not permitted.' });
+      return;
+    }
+
     const useSecure = secure ?? numericPort === 465;
 
     // Verify real SMTP authentication & connectivity BEFORE persisting as verified

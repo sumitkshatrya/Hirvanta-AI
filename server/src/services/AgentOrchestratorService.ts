@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { JobDiscoveryService } from './JobDiscoveryService';
 import { JobMatchingService } from './JobMatchingService';
@@ -8,6 +9,7 @@ import { EmailMonitoringService } from './EmailMonitoringService';
 import { CareerTwinService } from './CareerTwinService';
 import { RecruiterOutreachService } from './RecruiterOutreachService';
 import { AIService } from './AIService';
+import { PLAN_CATALOG } from './BillingService';
 import { CandidateProfile } from '../models/CandidateProfile';
 import { AutomationSettings } from '../models/AutomationSettings';
 import { Job } from '../models/Job';
@@ -15,7 +17,8 @@ import { Application } from '../models/Application';
 import { AuditLog } from '../models/AuditLog';
 import { AgentExecutionState } from '../models/AgentExecutionState';
 import { RecruiterContact } from '../models/RecruiterContact';
-import { JobSource } from '@autoapply/shared';
+import { User } from '../models/User';
+import { JobSource } from '@hirvanta/shared';
 import { logger } from '../utils/logger';
 
 export type SpecializedAgentType =
@@ -367,9 +370,11 @@ export class AgentOrchestratorService {
 
     let evaluated = 0;
     let strongMatches = 0;
+    let topScore = 0;
     for (const job of jobs) {
       const m = await this.matchingService.evaluateMatch(profile, job, settings);
       evaluated++;
+      if (m.matchScore > topScore) topScore = m.matchScore;
       if (m.recommendation === 'strong_match') strongMatches++;
     }
 
@@ -377,7 +382,7 @@ export class AgentOrchestratorService {
       agentName: 'JobMatchingAgent',
       success: true,
       summary: `Evaluated ${evaluated} active jobs (${strongMatches} strong matches).`,
-      data: { evaluated, strongMatches },
+      data: { evaluated, evaluatedCount: evaluated, strongMatches, topScore },
       durationMs: Date.now() - start,
     };
     await this.recordAgentAudit('JobMatchingAgent', userId, 'success', result.data || {});
@@ -524,6 +529,31 @@ export class AgentOrchestratorService {
    * Unified governed agent runner enforcing permissions, input/output Zod contracts,
    * daily AI cost limits, timeout/retry policies, state persistence, and human approval gates.
    */
+  private async enforceDailyCreditBudget(userId: string, additionalCredits: number): Promise<void> {
+    let dailyBudget = AgentOrchestratorService.DAILY_CREDIT_BUDGET;
+    if (mongoose.connection.readyState === 1) {
+      const user = await User.findById(userId).select('subscriptionTier').lean().catch(() => null);
+      if (user?.subscriptionTier && PLAN_CATALOG[user.subscriptionTier as keyof typeof PLAN_CATALOG]) {
+        dailyBudget = PLAN_CATALOG[user.subscriptionTier as keyof typeof PLAN_CATALOG].limits.aiCreditsPerDay;
+      }
+    }
+
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const todayStates = await AgentExecutionState.find({
+      userId,
+      createdAt: { $gte: startOfDay },
+      status: { $in: ['completed', 'running'] },
+    }).select('costCreditsUsed').lean();
+    const usedToday = todayStates.reduce((acc, s) => acc + (s.costCreditsUsed || 0), 0);
+    if (usedToday + additionalCredits > dailyBudget) {
+      throw Object.assign(
+        new Error(`Daily AI agent cost budget (${dailyBudget} credits) exceeded.`),
+        { statusCode: 429 }
+      );
+    }
+  }
+
   public async executeAgent(params: {
     agentType: SpecializedAgentType;
     userId: string;
@@ -555,22 +585,7 @@ export class AgentOrchestratorService {
     }
 
     // 2. Daily AI credit/cost limit check
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
-    const todayStates = await AgentExecutionState.find({
-      userId: params.userId,
-      createdAt: { $gte: startOfDay },
-      status: { $in: ['completed', 'running'] },
-    }).select('costCreditsUsed').lean();
-    const usedToday = todayStates.reduce((acc, s) => acc + (s.costCreditsUsed || 0), 0);
-    if (usedToday + contract.maxCostCredits > AgentOrchestratorService.DAILY_CREDIT_BUDGET) {
-      throw Object.assign(
-        new Error(
-          `Daily AI agent cost budget (${AgentOrchestratorService.DAILY_CREDIT_BUDGET} credits) exceeded.`
-        ),
-        { statusCode: 429 }
-      );
-    }
+    await this.enforceDailyCreditBudget(params.userId, contract.maxCostCredits);
 
     // 3. Input schema validation
     const validatedInput = contract.inputSchema.parse(params.input || {});
@@ -660,13 +675,15 @@ export class AgentOrchestratorService {
       throw Object.assign(new Error(`Execution is already in '${existing.status}' state`), { statusCode: 409 });
     }
 
+    const contract = AgentOrchestratorService.AGENT_CONTRACTS[existing.agentType as SpecializedAgentType];
+    await this.enforceDailyCreditBudget(userId, contract.maxCostCredits);
+
     existing.humanApproved = true;
     existing.approvedAt = new Date();
     existing.approvedByUserId = userId as any;
     existing.status = 'running';
     await existing.save();
 
-    const contract = AgentOrchestratorService.AGENT_CONTRACTS[existing.agentType as SpecializedAgentType];
     const start = Date.now();
     try {
       const rawOutput = await this.runWithTimeout(
@@ -728,7 +745,7 @@ export class AgentOrchestratorService {
       case 'job_matching': {
         const res = await this.runJobMatchingAgent(userId, input.limit || 50);
         return {
-          evaluatedCount: res.data?.evaluatedCount || 0,
+          evaluatedCount: res.data?.evaluatedCount ?? res.data?.evaluated ?? 0,
           topScore: res.data?.topScore || 0,
         };
       }
@@ -769,6 +786,13 @@ export class AgentOrchestratorService {
         };
       }
       case 'application_submission': {
+        if (!mongoose.Types.ObjectId.isValid(input.applicationId)) {
+          throw Object.assign(new Error('Invalid application ID'), { statusCode: 400 });
+        }
+        const ownedApp = await Application.findOne({ _id: input.applicationId, userId }).select('_id');
+        if (!ownedApp) {
+          throw Object.assign(new Error('Application not found for this candidate'), { statusCode: 404 });
+        }
         const submitted = await this.submissionService.submitApplication(input.applicationId, {
           dryRun: Boolean(input.dryRun),
           skipAvailabilityCheck: Boolean(input.skipAvailabilityCheck),

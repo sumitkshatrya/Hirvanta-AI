@@ -6,7 +6,7 @@ import { ApprovedSnapshot } from '../models/ApprovedSnapshot';
 import { Resume } from '../models/Resume';
 import { ResumeIntelligenceService } from './ResumeIntelligenceService';
 import { AIService } from './AIService';
-import { IApplicationAnswer, IApplicationPackage, SubmissionMethod } from '@autoapply/shared';
+import { IApplicationAnswer, IApplicationPackage, SubmissionMethod } from '@hirvanta/shared';
 import { logger } from '../utils/logger';
 
 export class ApplicationGenerationService {

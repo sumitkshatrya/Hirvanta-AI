@@ -109,7 +109,7 @@ const PRICING_TIERS = [
 
 const FAQS = [
   {
-    q: 'Does AutoApply AI invent skills or submit without my review?',
+    q: 'Does Hirvanta AI invent skills or submit without my review?',
     a: 'No. Your Career Twin locks every fact to what you verify, our hallucination guard strips ungrounded skill claims, and automated submission requires explicit ApprovedSnapshot review or manual Chrome Extension preview.',
   },
   {
@@ -139,7 +139,7 @@ export const LandingPage: React.FC = () => {
             <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/30">
               <Bot className="w-5 h-5 text-white" />
             </div>
-            <span className="font-bold text-lg tracking-tight text-white">AutoApply AI</span>
+            <span className="font-bold text-lg tracking-tight text-white">Hirvanta AI</span>
             <span className="hidden sm:inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-950 text-blue-300 border border-blue-800/60">
               India Career OS
             </span>
@@ -170,7 +170,7 @@ export const LandingPage: React.FC = () => {
       <section className="max-w-6xl mx-auto px-6 pt-16 pb-14 text-center space-y-6">
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-950/60 border border-blue-500/30 text-xs font-semibold text-blue-300">
           <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-          Built for Indian Freshers, Graduates &amp; 0–3 YOE Software Engineers
+          Your Career. Autonomously. • Built for Indian Freshers, Graduates &amp; 0–3 YOE Engineers
         </div>
 
         <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white max-w-4xl mx-auto leading-tight">
@@ -358,7 +358,7 @@ export const LandingPage: React.FC = () => {
       </section>
 
       <footer className="border-t border-slate-800/80 py-6 text-center text-xs text-slate-500">
-        AutoApply AI Career Operating System • Built with transparency, human approval, and verified career intelligence.
+        Hirvanta AI — Your Career. Autonomously. • Built with transparency, human approval, and verified career intelligence.
       </footer>
     </div>
   );

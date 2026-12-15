@@ -24,30 +24,43 @@ interface AuthState {
 const safeGetStorage = (key: string): string | null =>
   typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
 
+const safeParseUser = (): User | null => {
+  const raw = safeGetStorage('hirvanta_user');
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as User;
+  } catch {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('hirvanta_user');
+    }
+    return null;
+  }
+};
+
 export const useAuthStore = create<AuthState>((set) => ({
-  user: JSON.parse(safeGetStorage('autoapply_user') || 'null'),
-  token: safeGetStorage('autoapply_token') || null,
-  isAuthenticated: !!safeGetStorage('autoapply_token'),
+  user: safeParseUser(),
+  token: safeGetStorage('hirvanta_token') || null,
+  isAuthenticated: !!safeGetStorage('hirvanta_token'),
   isLoading: true,
 
   setAuth: (user, token) => {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('autoapply_user', JSON.stringify(user));
-      localStorage.setItem('autoapply_token', token);
+      localStorage.setItem('hirvanta_user', JSON.stringify(user));
+      localStorage.setItem('hirvanta_token', token);
     }
     set({ user, token, isAuthenticated: true, isLoading: false });
   },
 
   logout: () => {
     if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem('autoapply_user');
-      localStorage.removeItem('autoapply_token');
+      localStorage.removeItem('hirvanta_user');
+      localStorage.removeItem('hirvanta_token');
     }
     set({ user: null, token: null, isAuthenticated: false, isLoading: false });
   },
 
   checkAuth: async () => {
-    const token = safeGetStorage('autoapply_token');
+    const token = safeGetStorage('hirvanta_token');
     if (!token) {
       set({ user: null, token: null, isAuthenticated: false, isLoading: false });
       return;
@@ -58,11 +71,17 @@ export const useAuthStore = create<AuthState>((set) => ({
       set({ user: res.data.user, isAuthenticated: true, isLoading: false });
     } catch {
       if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem('autoapply_user');
-        localStorage.removeItem('autoapply_token');
+        localStorage.removeItem('hirvanta_user');
+        localStorage.removeItem('hirvanta_token');
       }
       set({ user: null, token: null, isAuthenticated: false, isLoading: false });
     }
   },
 }));
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('hirvanta:unauthorized', () => {
+    useAuthStore.getState().logout();
+  });
+}
 

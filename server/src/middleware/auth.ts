@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { User, IUserDocument } from '../models/User';
-import { UserRole } from '@autoapply/shared';
+import { UserRole } from '@hirvanta/shared';
 
 export interface AuthenticatedRequest extends Request {
   user?: IUserDocument;
@@ -27,7 +27,14 @@ export const authenticateJwt = async (
       userId: string;
       role: UserRole;
       organizationId?: string;
+      purpose?: string;
     };
+
+    // Reject single-purpose tokens (e.g. gmail_oauth, recruiter_opt_out) from authenticating API sessions
+    if (decoded.purpose && decoded.purpose !== 'auth') {
+      res.status(401).json({ success: false, message: 'Invalid authentication token purpose' });
+      return;
+    }
 
     const user = await User.findById(decoded.userId);
     if (!user || !user.isActive) {

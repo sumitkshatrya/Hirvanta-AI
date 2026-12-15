@@ -21,3 +21,14 @@ export const authRateLimiter = rateLimit({
     message: 'Too many login attempts, please try again in 15 minutes.',
   },
 });
+
+export const discoveryRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 25, // limit external outbound discovery / verification triggers
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many discovery or verification requests, please try again shortly.',
+  },
+});

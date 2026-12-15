@@ -4,7 +4,7 @@ import request from 'supertest';
 import { createApp } from '../src/app';
 import { config } from '../src/config';
 import { User } from '../src/models/User';
-import { QUEUE_NAMES } from '@autoapply/shared';
+import { QUEUE_NAMES } from '@hirvanta/shared';
 import { QueueService } from '../src/services/QueueService';
 
 describe('Backend API Security, RBAC, CORS & Health Tests', () => {
@@ -17,7 +17,7 @@ describe('Backend API Security, RBAC, CORS & Health Tests', () => {
   it('should expose /health and /api/health with real dependency telemetry', async () => {
     const res = await request(app).get('/health');
     expect([200, 503]).toContain(res.status);
-    expect(res.body).toHaveProperty('service', 'AutoApply AI Backend API');
+    expect(res.body).toHaveProperty('service', 'Hirvanta AI Backend API');
     expect(res.body).toHaveProperty('dependencies.mongodb');
   });
 
@@ -78,8 +78,8 @@ describe('Backend API Security, RBAC, CORS & Health Tests', () => {
     const origRenderUrl = process.env.RENDER_EXTERNAL_URL;
     try {
       (config as any).env = 'production';
-      (config as any).corsOrigin = 'https://app.autoapply.example';
-      process.env.RENDER_EXTERNAL_URL = 'https://autoapply-ai.onrender.com';
+      (config as any).corsOrigin = 'https://app.hirvanta.example';
+      process.env.RENDER_EXTERNAL_URL = 'https://hirvanta-ai.onrender.com';
       const prodApp = createApp();
 
       const blocked = await request(prodApp)
@@ -90,13 +90,13 @@ describe('Backend API Security, RBAC, CORS & Health Tests', () => {
 
       const allowed = await request(prodApp)
         .get('/health')
-        .set('Origin', 'https://app.autoapply.example');
-      expect(allowed.headers['access-control-allow-origin']).toBe('https://app.autoapply.example');
+        .set('Origin', 'https://app.hirvanta.example');
+      expect(allowed.headers['access-control-allow-origin']).toBe('https://app.hirvanta.example');
 
       const renderAllowed = await request(prodApp)
         .get('/health')
-        .set('Origin', 'https://autoapply-ai.onrender.com');
-      expect(renderAllowed.headers['access-control-allow-origin']).toBe('https://autoapply-ai.onrender.com');
+        .set('Origin', 'https://hirvanta-ai.onrender.com');
+      expect(renderAllowed.headers['access-control-allow-origin']).toBe('https://hirvanta-ai.onrender.com');
     } finally {
       (config as any).env = origEnv;
       (config as any).corsOrigin = origCors;

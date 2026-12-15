@@ -25,7 +25,7 @@ export const AnalyticsPage: React.FC = () => {
 
   const generateReportMarkdown = () => {
     const today = new Date().toLocaleDateString();
-    return `# AutoApply AI - Career Analytics Report (${today})
+    return `# Hirvanta AI - Career Analytics Report (${today})
 
 - Total Jobs Discovered: ${metrics?.jobsDiscovered ?? 0}
 - Verified Active Jobs: ${metrics?.verifiedActiveJobs ?? 0}

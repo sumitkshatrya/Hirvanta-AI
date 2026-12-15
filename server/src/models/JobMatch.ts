@@ -1,5 +1,5 @@
 import { Schema, model, models, Model, Document } from 'mongoose';
-import { MatchRecommendation, IMatchBreakdown } from '@autoapply/shared';
+import { MatchRecommendation, IMatchBreakdown } from '@hirvanta/shared';
 
 export interface IJobMatchDocument extends Document {
   userId: Schema.Types.ObjectId;
@@ -42,6 +42,9 @@ const JobMatchSchema = new Schema<IJobMatchDocument>(
       locationScore: { type: Number, required: true },
       seniorityScore: { type: Number, required: true },
       keywordsScore: { type: Number, required: true },
+      workModeCompatible: { type: Boolean },
+      employmentTypeCompatible: { type: Boolean },
+      salaryCompatible: { type: Boolean },
     },
     matchedSkills: [{ type: String }],
     missingSkills: [{ type: String }],

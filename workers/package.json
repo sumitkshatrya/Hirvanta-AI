@@ -1,7 +1,7 @@
 {
-  "name": "@autoapply/workers",
+  "name": "@hirvanta/workers",
   "version": "1.0.0",
-  "description": "AutoApply AI Dedicated Background Worker Engine",
+  "description": "Hirvanta AI Dedicated Background Worker Engine",
   "main": "dist/index.js",
   "scripts": {
     "build": "node ../node_modules/typescript/bin/tsc",
@@ -10,8 +10,8 @@
     "test": "node ../node_modules/vitest/vitest.mjs run"
   },
   "dependencies": {
-    "@autoapply/shared": "*",
-    "@autoapply/server": "*",
+    "@hirvanta/shared": "*",
+    "@hirvanta/server": "*",
     "axios": "^1.7.9",
     "bullmq": "^6.7.11",
     "dotenv": "^16.4.7",

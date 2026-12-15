@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 export const CareerGrowthPage: React.FC = () => {
   const qc = useQueryClient();
   const [targetRole, setTargetRole] = useState('Full Stack MERN Developer');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['career-growth'],
@@ -16,7 +17,11 @@ export const CareerGrowthPage: React.FC = () => {
     mutationFn: async () =>
       (await api.post('/career-studio/growth/analyze', { targetRole })).data,
     onSuccess: () => {
+      setErrorMsg(null);
       qc.invalidateQueries({ queryKey: ['career-growth'] });
+    },
+    onError: (err: any) => {
+      setErrorMsg(err?.response?.data?.message || err.message || 'Skill gap analysis failed.');
     },
   });
 
@@ -52,6 +57,12 @@ export const CareerGrowthPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {errorMsg && (
+        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+          {errorMsg}
+        </div>
+      )}
 
       {isLoading ? (
         <div className="text-sm text-slate-400">Loading career intelligence reports...</div>

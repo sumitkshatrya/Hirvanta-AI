@@ -8,7 +8,7 @@ import { EmailAccount } from '../models/EmailAccount';
 import { config } from '../config';
 import { GoogleOAuthService } from '../services/GoogleOAuthService';
 import { logger } from '../utils/logger';
-import { RegisterSchema, LoginSchema, UserRole } from '@autoapply/shared';
+import { RegisterSchema, LoginSchema, UserRole } from '@hirvanta/shared';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { logAuditEvent } from '../middleware/audit';
 
@@ -206,8 +206,18 @@ export class AuthController {
       }
 
       const { emailAddress } = await GoogleOAuthService.getInstance().handleCallback(code, decoded.userId);
-      const frontendBase = (config.corsOrigin || 'http://localhost:3000').split(',')[0].trim().replace(/\/+$/, '');
-      const redirectUrl = `${frontendBase}/integrations?google=connected&email=${encodeURIComponent(emailAddress)}`;
+      const origins = (config.corsOrigin || 'http://localhost:3000')
+        .split(',')
+        .map((o) => o.trim().replace(/\/+$/, ''))
+        .filter((o) => o && o !== '*');
+      const preferredOrigin =
+        process.env.FRONTEND_URL?.trim().replace(/\/+$/, '') ||
+        process.env.RENDER_EXTERNAL_URL?.trim().replace(/\/+$/, '') ||
+        (config.env === 'production'
+          ? origins.find((o) => !/localhost|127\.0\.0\.1/i.test(o)) || origins[0]
+          : origins[0]) ||
+        'http://localhost:3000';
+      const redirectUrl = `${preferredOrigin}/integrations?google=connected&email=${encodeURIComponent(emailAddress)}`;
       res.redirect(redirectUrl);
     } catch (err: any) {
       logger.error(`Google OAuth callback error: ${err.message}`);

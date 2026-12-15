@@ -1,4 +1,4 @@
-# AutoApply AI — Chrome Extension (Manifest V3)
+# Hirvanta AI — Chrome Extension (Manifest V3)
 
 This Manifest V3 extension empowers candidates with **user-controlled** ATS form autofill, verified resume PDF attachment, in-page preview, and submission receipt synchronization without ever automating final clicks silently or bypassing CAPTCHA/MFA/anti-bot checks.
 
@@ -13,7 +13,7 @@ This Manifest V3 extension empowers candidates with **user-controlled** ATS form
 - `popup.html` / `popup.js`: Candidate authentication and action UI.
 
 ## Local Installation (Developer Mode)
-1. Start the AutoApply AI backend on `http://localhost:5000`.
+1. Start the Hirvanta AI backend on `http://localhost:5000`.
 2. Open `chrome://extensions` in Chrome and enable **Developer mode**.
 3. Click **Load unpacked** and select this `extension/` folder.
 4. Open a Greenhouse or Lever application page, sign in via the popup, and click **Autofill & Preview Form**.

@@ -9,6 +9,7 @@ import { Job, IJobDocument } from '../models/Job';
 import { AIService } from './AIService';
 import { GoogleOAuthService } from './GoogleOAuthService';
 import { decrypt } from '../utils/crypto';
+import { escapeRegex } from '../utils/escape';
 import { logger } from '../utils/logger';
 
 export class RecruiterOutreachService {
@@ -26,9 +27,10 @@ export class RecruiterOutreachService {
     company: string,
     jobTitle: string
   ): Promise<IRecruiterContactDocument[]> {
+    const safeCompany = escapeRegex(company.trim());
     const existing = await RecruiterContact.find({
       userId,
-      company: new RegExp(`^${company}$`, 'i'),
+      company: new RegExp(`^${safeCompany}$`, 'i'),
       optOut: false,
     });
 

@@ -300,7 +300,7 @@ export class CareerTwinService {
     const [profile, facts, totalApps] = await Promise.all([
       CandidateProfile.findOne({ userId }),
       CandidateFact.find({ userId }),
-      Application.countDocuments({ userId, status: { $in: ['applied', 'interviewing', 'offer'] } }),
+      Application.countDocuments({ userId, status: { $in: ['applied', 'under_review', 'interview', 'offer'] } }),
     ]);
 
     const verifiedSkills = facts

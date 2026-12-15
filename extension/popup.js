@@ -17,7 +17,11 @@ async function getActiveTab() {
 }
 
 function renderSession() {
-  chrome.storage.local.get(['authToken', 'userEmail'], async (res) => {
+  chrome.storage.local.get(['apiBaseUrl', 'authToken', 'userEmail'], async (res) => {
+    if (res.apiBaseUrl) {
+      const apiBaseInput = document.getElementById('apiBase');
+      if (apiBaseInput) apiBaseInput.value = res.apiBaseUrl;
+    }
     if (res.authToken) {
       authBox.style.display = 'none';
       workspaceBox.style.display = 'block';
@@ -36,7 +40,7 @@ async function inspectCurrentTab() {
     atsStatus.textContent = 'No active browser tab detected.';
     return;
   }
-  chrome.tabs.sendMessage(tab.id, { type: 'AUTOAPPLY_INSPECT_PAGE' }, (resp) => {
+  chrome.tabs.sendMessage(tab.id, { type: 'HIRVANTA_INSPECT_PAGE' }, (resp) => {
     if (chrome.runtime.lastError || !resp?.ok) {
       atsStatus.textContent =
         'Open a supported Greenhouse or Lever job application tab to enable ATS autofill.';
@@ -57,7 +61,7 @@ document.getElementById('loginBtn').addEventListener('click', () => {
   const password = document.getElementById('password').value;
   setStatus('Signing in...');
   chrome.runtime.sendMessage(
-    { type: 'AUTOAPPLY_LOGIN', apiBaseUrl, email, password },
+    { type: 'HIRVANTA_LOGIN', apiBaseUrl, email, password },
     (resp) => {
       if (!resp?.ok) {
         setStatus(`Sign-in error: ${resp?.error || 'Unknown'}`);
@@ -70,7 +74,7 @@ document.getElementById('loginBtn').addEventListener('click', () => {
 });
 
 document.getElementById('logoutBtn').addEventListener('click', () => {
-  chrome.runtime.sendMessage({ type: 'AUTOAPPLY_LOGOUT' }, () => {
+  chrome.runtime.sendMessage({ type: 'HIRVANTA_LOGOUT' }, () => {
     setStatus('Signed out.');
     renderSession();
   });
@@ -80,7 +84,7 @@ document.getElementById('autofillBtn').addEventListener('click', async () => {
   const tab = await getActiveTab();
   if (!tab?.id) return;
   setStatus('Fetching verified Career Twin profile...');
-  chrome.runtime.sendMessage({ type: 'AUTOAPPLY_FETCH_PROFILE' }, (profResp) => {
+  chrome.runtime.sendMessage({ type: 'HIRVANTA_FETCH_PROFILE' }, (profResp) => {
     if (!profResp?.ok) {
       setStatus(`Failed to load profile: ${profResp?.error}`);
       return;
@@ -88,7 +92,7 @@ document.getElementById('autofillBtn').addEventListener('click', async () => {
     cachedAutofill = profResp.autofill;
     chrome.tabs.sendMessage(
       tab.id,
-      { type: 'AUTOAPPLY_AUTOFILL_PAGE', autofill: cachedAutofill },
+      { type: 'HIRVANTA_AUTOFILL_PAGE', autofill: cachedAutofill },
       (fillResp) => {
         if (chrome.runtime.lastError || !fillResp?.ok) {
           setStatus(fillResp?.reason || 'Could not autofill current page.');
@@ -101,16 +105,30 @@ document.getElementById('autofillBtn').addEventListener('click', async () => {
         if (cachedAutofill.preferredResumeVersionId && currentTabInfo?.hasFileInput) {
           chrome.runtime.sendMessage(
             {
-              type: 'AUTOAPPLY_FETCH_RESUME_PDF',
+              type: 'HIRVANTA_FETCH_RESUME_PDF',
               versionId: cachedAutofill.preferredResumeVersionId,
             },
             (pdfResp) => {
               if (pdfResp?.ok) {
-                chrome.tabs.sendMessage(tab.id, {
-                  type: 'AUTOAPPLY_ATTACH_RESUME',
-                  bytes: pdfResp.bytes,
-                  filename: pdfResp.filename,
-                });
+                chrome.tabs.sendMessage(
+                  tab.id,
+                  {
+                    type: 'HIRVANTA_ATTACH_RESUME',
+                    bytes: pdfResp.bytes,
+                    filename: pdfResp.filename,
+                  },
+                  (attachResp) => {
+                    if (chrome.runtime.lastError || !attachResp?.ok) {
+                      setStatus(
+                        `Autofilled form, but resume attach note: ${attachResp?.reason || 'Attach resume PDF manually.'}`
+                      );
+                    } else {
+                      setStatus(
+                        `Filled: ${fillResp.filledFields.join(', ') || 'None'} & attached ${attachResp.filename}.`
+                      );
+                    }
+                  }
+                );
               }
             }
           );
@@ -122,24 +140,29 @@ document.getElementById('autofillBtn').addEventListener('click', async () => {
 
 document.getElementById('syncBtn').addEventListener('click', async () => {
   const tab = await getActiveTab();
-  const confirmationId = window.prompt(
-    'Enter confirmation reference or leave default after you manually submitted:',
-    `EXT-${Date.now()}`
-  );
-  if (!confirmationId) return;
+  const confInput = document.getElementById('confirmationId');
+  const rawConf = confInput?.value?.trim();
+  const confirmationId = rawConf || `EXT-${Date.now()}`;
+  const provider =
+    currentTabInfo?.provider === 'greenhouse' || currentTabInfo?.provider === 'lever'
+      ? currentTabInfo.provider
+      : 'other';
+
+  setStatus('Syncing confirmation receipt...');
   chrome.runtime.sendMessage(
     {
-      type: 'AUTOAPPLY_SYNC_SUBMISSION',
+      type: 'HIRVANTA_SYNC_SUBMISSION',
       payload: {
         jobUrl: tab?.url || 'https://boards.greenhouse.io/unknown',
         jobTitle: tab?.title || 'ATS Application',
-        atsProvider: currentTabInfo?.provider === 'lever' ? 'lever' : 'greenhouse',
+        atsProvider: provider,
         confirmationId,
         submittedByUser: true,
       },
     },
     (resp) => {
       if (resp?.ok) {
+        if (confInput) confInput.value = '';
         setStatus(`Synced! Receipt hash: ${resp.data.receiptHash}`);
       } else {
         setStatus(`Sync error: ${resp?.error}`);

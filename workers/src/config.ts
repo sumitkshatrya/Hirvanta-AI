@@ -4,7 +4,7 @@ import path from 'path';
 dotenv.config();
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-const rawMongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/autoapply-ai';
+const rawMongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/hirvanta';
 const sanitizedMongoUri = rawMongoUri.replace(/\/([^/?]+)(\?|$)/, (_match, dbName, suffix) => {
   const cleanDb = dbName.trim().replace(/\s+|%20/g, '_').toLowerCase();
   return `/${cleanDb}${suffix}`;

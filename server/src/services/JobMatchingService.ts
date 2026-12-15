@@ -12,7 +12,7 @@ import {
   DEFAULT_SCORING_WEIGHTS,
   DEFAULT_MATCH_THRESHOLD,
   DEFAULT_STRONG_MATCH_THRESHOLD,
-} from '@autoapply/shared';
+} from '@hirvanta/shared';
 import { AIService } from './AIService';
 import { logger } from '../utils/logger';
 

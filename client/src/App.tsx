@@ -77,7 +77,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       case '/admin':
         return { title: 'Admin Dashboard', subtitle: 'Queue metrics, connector health, and audit logs' };
       default:
-        return { title: 'AutoApply AI', subtitle: 'Autonomous Career Agent Platform' };
+        return { title: 'Hirvanta AI', subtitle: 'Your Career. Autonomously.' };
     }
   };
 
@@ -122,7 +122,7 @@ const RootEntry: React.FC = () => {
   if (isLoading) {
     return (
       <div className="min-h-screen app-shell bg-[#090b10] flex items-center justify-center text-slate-500 text-xs">
-        Loading AutoApply AI...
+        Loading Hirvanta AI...
       </div>
     );
   }

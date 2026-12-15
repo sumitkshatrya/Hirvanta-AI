@@ -1,7 +1,7 @@
 {
-  "name": "@autoapply/server",
+  "name": "@hirvanta/server",
   "version": "1.0.0",
-  "description": "AutoApply AI Backend REST API Server",
+  "description": "Hirvanta AI Backend REST API Server",
   "main": "dist/index.js",
   "exports": {
     ".": "./dist/index.js",
@@ -29,7 +29,7 @@
     "test": "node ../node_modules/vitest/vitest.mjs run"
   },
   "dependencies": {
-    "@autoapply/shared": "*",
+    "@hirvanta/shared": "*",
     "@types/pdfkit": "^0.17.7",
     "axios": "^1.7.9",
     "bcryptjs": "^2.4.3",

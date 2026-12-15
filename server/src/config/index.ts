@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import dns from 'dns';
 import fs from 'fs';
+import path from 'path';
 
 // Ensure Windows Node.js resolves MongoDB Atlas SRV records and Google APIs reliably
 try {
@@ -10,24 +11,37 @@ try {
 }
 
 dotenv.config();
+const rootEnvPath = path.resolve(__dirname, '../../.env');
+if (fs.existsSync(rootEnvPath)) {
+  dotenv.config({ path: rootEnvPath });
+}
 if (fs.existsSync('./server/.env')) {
   dotenv.config({ path: './server/.env' });
 }
 
+export const DEFAULT_DEV_JWT_SECRET = 'dev_super_secret_jwt_key_hirvanta_ai_2026';
+export const DEFAULT_DEV_ENCRYPTION_KEY =
+  '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+const rawMongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/hirvanta';
+const sanitizedMongoUri = rawMongoUri.replace(/\/([^/?]+)(\?|$)/, (_match, dbName, suffix) => {
+  const cleanDb = dbName.trim().replace(/\s+|%20/g, '_').toLowerCase();
+  return `/${cleanDb}${suffix}`;
+});
+
 export const config = {
   env: process.env.NODE_ENV || 'development',
   port: parseInt(process.env.PORT || '5000', 10),
-  mongoUri: process.env.MONGODB_URI || 'mongodb://localhost:27017/autoapply-ai',
+  mongoUri: sanitizedMongoUri,
   redis: {
     url: process.env.REDIS_URL || '',
     host: process.env.REDIS_HOST || '127.0.0.1',
     port: parseInt(process.env.REDIS_PORT || '6379', 10),
     password: process.env.REDIS_PASSWORD || undefined,
   },
-  jwtSecret: process.env.JWT_SECRET || 'dev_super_secret_jwt_key_autoapply_ai_2026',
+  jwtSecret: process.env.JWT_SECRET || DEFAULT_DEV_JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
-  encryptionKey:
-    process.env.ENCRYPTION_KEY || '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', // 32 bytes hex
+  encryptionKey: process.env.ENCRYPTION_KEY || DEFAULT_DEV_ENCRYPTION_KEY, // 32 bytes hex
   ai: {
     provider: (process.env.AI_PROVIDER || 'gemini').toLowerCase(), // 'gemini' or 'openai'
     geminiApiKey: process.env.GEMINI_API_KEY || '',
@@ -55,7 +69,7 @@ export const config = {
     smtpUser: process.env.SMTP_USER || process.env.GMAIL_USER || '',
     smtpPass: process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '',
     fromAddress: process.env.NOTIFICATION_FROM_EMAIL || process.env.SMTP_USER || '',
-    fromName: process.env.NOTIFICATION_FROM_NAME || 'AutoApply AI Autopilot',
+    fromName: process.env.NOTIFICATION_FROM_NAME || 'Hirvanta AI Autopilot',
   },
   whatsapp: {
     apiEndpoint: process.env.WHATSAPP_API_ENDPOINT || 'https://graph.facebook.com/v21.0',

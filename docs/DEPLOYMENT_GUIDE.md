@@ -1,4 +1,4 @@
-# AutoApply AI - Production Deployment Guide
+# Hirvanta AI - Production Deployment Guide
 
 ## 1. Local Development (All Workspaces)
 
@@ -31,7 +31,7 @@ This repository includes [render.yaml](render.yaml) configured to deploy the ful
 ### Step 1: Connect Repository in Render
 1. Open the Render Dashboard (`https://dashboard.render.com`).
 2. Click **New +** → **Blueprint** (or **Web Service**).
-3. Connect `https://github.com/sumitkshatrya/Autonomous-AI-Job-Hunter---Application-Automation-Platform` (`main` branch).
+3. Connect `https://github.com/sumitkshatrya/hirvanta-ai` (`main` branch).
 4. Render automatically detects `render.yaml`:
    - **Runtime**: Node 22
    - **Build Command**: `npm install --include=dev && npm run build`

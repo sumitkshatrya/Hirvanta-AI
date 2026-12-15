@@ -11,7 +11,7 @@ describe('Recruiter Outreach & Opt-Out Compliance', () => {
     phone: '+1 555-0188',
     yearsOfExperience: 5,
     skills: [{ name: 'TypeScript' }, { name: 'React' }, { name: 'Node.js' }],
-    projects: [{ name: 'AutoApply Platform' }],
+    projects: [{ name: 'Hirvanta Platform' }],
   };
 
   const mockRecruiter: any = {

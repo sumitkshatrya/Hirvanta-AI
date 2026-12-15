@@ -6,6 +6,7 @@ import { JobSourceHealth } from '../models/JobSourceHealth';
 import { Company } from '../models/Company';
 import { JobVerification } from '../models/JobVerification';
 import { hashString } from '../utils/crypto';
+import { validateSafeExternalUrl } from '../utils/network';
 import { logger } from '../utils/logger';
 import {
   JobSource,
@@ -13,7 +14,7 @@ import {
   EmploymentType,
   ExperienceLevel,
   SubmissionMethod,
-} from '@autoapply/shared';
+} from '@hirvanta/shared';
 
 export interface RawJobPayload {
   sourceId: string;
@@ -188,13 +189,19 @@ export class JobDiscoveryService {
         await ConnectorConfiguration.findOneAndUpdate(
           { source: src },
           {
+            $setOnInsert: {
+              source: src,
+              displayName: src,
+              isEnabled: true,
+            },
             $set: {
               lastSyncAt: new Date(),
               lastSyncStatus: syncStatus,
               errorMessage: syncStatus === 'failed' ? stats.errorMessage : undefined,
             },
             $inc: { jobsFetchedTotal: addedForSource },
-          }
+          },
+          { upsert: true }
         );
 
         const latencies = latencyBySource[src] || [];
@@ -249,7 +256,7 @@ export class JobDiscoveryService {
     try {
       const response = await axios.get(`https://remotive.com/api/remote-jobs?category=${category}&limit=${limit}`, {
         timeout: 10000,
-        headers: { 'User-Agent': 'AutoApplyAI/1.0' },
+        headers: { 'User-Agent': 'HirvantaAI/1.0' },
       });
 
       if (!response.data || !Array.isArray(response.data.jobs)) {
@@ -299,7 +306,7 @@ export class JobDiscoveryService {
         `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(boardSlug)}`,
         {
           timeout: 12000,
-          headers: { 'User-Agent': 'AutoApplyAI/2.0' },
+          headers: { 'User-Agent': 'HirvantaAI/2.0' },
         }
       );
 
@@ -362,7 +369,7 @@ export class JobDiscoveryService {
         {
           timeout: 12000,
           headers: {
-            'User-Agent': 'AutoApplyAI/2.0',
+            'User-Agent': 'HirvantaAI/2.0',
             'Content-Type': 'application/json',
           },
         }
@@ -550,7 +557,7 @@ export class JobDiscoveryService {
     try {
       const response = await axios.get('https://www.arbeitnow.com/api/job-board-api', {
         timeout: 10000,
-        headers: { 'User-Agent': 'AutoApplyAI/1.0' },
+        headers: { 'User-Agent': 'HirvantaAI/1.0' },
       });
 
       if (!response.data || !Array.isArray(response.data.data)) {
@@ -588,7 +595,7 @@ export class JobDiscoveryService {
           location: item.location || (item.remote ? 'Remote' : 'Worldwide'),
           country: item.location?.toLowerCase().includes('germany') ? 'Germany' : (item.location?.toLowerCase().includes('usa') ? 'United States' : 'Worldwide'),
           workplaceType: item.remote ? 'remote' : 'hybrid',
-          employmentType: (item.job_types && item.job_types[0] === 'Full-time') ? 'full_time' : 'full_time',
+          employmentType: (item.job_types && /part/i.test(String(item.job_types[0] || ''))) ? 'part_time' : (item.job_types && /intern/i.test(String(item.job_types[0] || ''))) ? 'internship' : (item.job_types && /contract/i.test(String(item.job_types[0] || ''))) ? 'contract' : 'full_time',
           experienceLevel: this.determineExperienceLevel(item.title),
           description,
           requirements: this.extractBulletPoints(item.description || ''),
@@ -611,7 +618,7 @@ export class JobDiscoveryService {
     try {
       const response = await axios.get('https://jobicy.com/api/v2/remote-jobs?count=30&industry=engineering', {
         timeout: 10000,
-        headers: { 'User-Agent': 'AutoApplyAI/1.0' },
+        headers: { 'User-Agent': 'HirvantaAI/1.0' },
       });
 
       if (!response.data || !Array.isArray(response.data.jobs)) {
@@ -1222,22 +1229,14 @@ export class JobDiscoveryService {
     const results: RawJobPayload[] = [];
     for (const rawUrl of urls.slice(0, 15)) {
       try {
-        const parsed = new URL(rawUrl);
-        if (!['http:', 'https:'].includes(parsed.protocol)) continue;
-        const host = parsed.hostname.toLowerCase();
-        if (
-          host === 'localhost' ||
-          host === '127.0.0.1' ||
-          host.startsWith('10.') ||
-          host.startsWith('192.168.') ||
-          host === '169.254.169.254'
-        ) {
-          continue;
-        }
+        const urlCheck = await validateSafeExternalUrl(rawUrl, { resolveDns: true });
+        if (!urlCheck.safe || !urlCheck.parsed) continue;
+        const parsed = urlCheck.parsed;
 
         const response = await axios.get(rawUrl, {
           timeout: 10000,
-          headers: { 'User-Agent': 'AutoApplyAI/2.0' },
+          maxRedirects: 2,
+          headers: { 'User-Agent': 'HirvantaAI/2.0' },
         });
         const html = typeof response.data === 'string' ? response.data : '';
         const ldJsonMatches = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) || [];
@@ -1300,6 +1299,17 @@ export class JobDiscoveryService {
     let reason: string | undefined;
 
     try {
+      const urlCheck = await validateSafeExternalUrl(job.applicationUrl, {
+        allowLoopbackInTest: true,
+        resolveDns: true,
+      });
+      if (!urlCheck.safe) {
+        job.lastVerifiedAt = now;
+        job.listingStatus = 'unverified';
+        await job.save();
+        return { isActive: !job.isExpired, reason: urlCheck.reason || 'Restricted URL blocked' };
+      }
+
       // For Greenhouse / Lever / Ashby official APIs, check API endpoint directly when possible
       const isLoopback = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(job.applicationUrl);
       const response = await axios.get(job.applicationUrl, {

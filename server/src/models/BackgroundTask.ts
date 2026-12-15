@@ -7,6 +7,7 @@ export interface IBackgroundTaskDocument extends Document {
   jobName: string;
   userId?: string;
   dedupKey?: string;
+  dispatchBackend?: 'bullmq' | 'mongodb';
   data: Record<string, any>;
   status: TaskStatus;
   attempts: number;
@@ -26,6 +27,7 @@ const BackgroundTaskSchema = new Schema<IBackgroundTaskDocument>(
     jobName: { type: String, required: true },
     userId: { type: String, index: true },
     dedupKey: { type: String, sparse: true, index: true },
+    dispatchBackend: { type: String, enum: ['bullmq', 'mongodb'], default: 'mongodb', index: true },
     data: { type: Schema.Types.Mixed, default: {} },
     status: {
       type: String,

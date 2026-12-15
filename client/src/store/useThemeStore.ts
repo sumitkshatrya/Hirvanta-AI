@@ -21,7 +21,7 @@ const applyThemeToDom = (theme: ThemeMode) => {
 };
 
 const initialTheme: ThemeMode =
-  (typeof localStorage !== 'undefined' && (localStorage.getItem('autoapply_theme') as ThemeMode)) || 'dark';
+  (typeof localStorage !== 'undefined' && (localStorage.getItem('hirvanta_theme') as ThemeMode)) || 'dark';
 
 applyThemeToDom(initialTheme);
 
@@ -29,7 +29,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   theme: initialTheme,
   setTheme: (theme) => {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('autoapply_theme', theme);
+      localStorage.setItem('hirvanta_theme', theme);
     }
     applyThemeToDom(theme);
     set({ theme });

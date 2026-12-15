@@ -1,10 +1,10 @@
-# AutoApply AI
+# Hirvanta AI
 
-### Autonomous AI Job Hunter & Application Automation Platform
+### Your Career. Autonomously.
 
-> **Verified Discovery. Truthful Tailoring. Audited Autonomous Applications.**
+> **Your Career. Autonomously.** — Verified Discovery. Truthful Tailoring. Audited Autonomous Applications.
 
-AutoApply AI is a full-stack, multi-tenant autonomous career automation SaaS platform built with TypeScript, React, Express, MongoDB, Redis/BullMQ, and Playwright. Following candidate onboarding and resume verification, the platform discovers live job listings across official ATS APIs and permitted feeds, scores candidate fit with explainable weighted criteria, generates truthful tailored PDF/DOCX resumes and cover letters, submits applications via API and Playwright adapters with strict CAPTCHA/manual-handoff safeguards, monitors Gmail/SMTP replies for interview invitations, and logs every action to an isolated audit trail.
+Hirvanta AI is a full-stack, multi-tenant autonomous career automation SaaS platform built with TypeScript, React, Express, MongoDB, Redis/BullMQ, and Playwright. Following candidate onboarding and resume verification, the platform discovers live job listings across official ATS APIs and permitted feeds, scores candidate fit with explainable weighted criteria, generates truthful tailored PDF/DOCX resumes and cover letters, submits applications via API and Playwright adapters with strict CAPTCHA/manual-handoff safeguards, monitors Gmail/SMTP replies for interview invitations, and logs every action to an isolated audit trail.
 
 ---
 
@@ -51,7 +51,7 @@ AutoApply AI is a full-stack, multi-tenant autonomous career automation SaaS pla
 ## Monorepo Architecture
 
 ```text
-autoapply-ai/
+hirvanta/
 ├── client/                 # React 18 + Vite + TypeScript + Tailwind CSS + DaisyUI + Zustand
 ├── server/                 # Node.js + Express + TypeScript + Mongoose + Playwright + PDFKit + DOCX
 ├── workers/                # Standalone BullMQ + MongoDB background worker engine

@@ -63,8 +63,8 @@ export const OverviewPage: React.FC = () => {
   useEffect(() => {
     fetchData();
     const handler = () => fetchData();
-    window.addEventListener('autoapply:synced', handler);
-    return () => window.removeEventListener('autoapply:synced', handler);
+    window.addEventListener('hirvanta:synced', handler);
+    return () => window.removeEventListener('hirvanta:synced', handler);
   }, []);
 
   const upcomingInterviews = recentApps.filter((a) => a.status === 'interview');

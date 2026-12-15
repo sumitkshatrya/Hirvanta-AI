@@ -1,7 +1,7 @@
 {
-  "name": "autoapply-ai",
+  "name": "hirvanta",
   "version": "1.0.0",
-  "description": "AutoApply AI - Autonomous AI Job Hunter & Application Automation Platform",
+  "description": "Hirvanta AI - Your Career. Autonomously.",
   "private": true,
   "workspaces": [
     "shared",

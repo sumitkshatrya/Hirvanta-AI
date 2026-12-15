@@ -1,5 +1,5 @@
 import { Schema, model, models, Model, Document } from 'mongoose';
-import { OutreachStatus } from '@autoapply/shared';
+import { OutreachStatus } from '@hirvanta/shared';
 
 export interface IOutreachMessageDocument extends Document {
   userId: Schema.Types.ObjectId;

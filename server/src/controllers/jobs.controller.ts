@@ -11,8 +11,9 @@ import { JobSearchPreference } from '../models/JobSearchPreference';
 import { JobDiscoveryService } from '../services/JobDiscoveryService';
 import { AutonomousHunterService } from '../services/AutonomousHunterService';
 import { QueueService } from '../services/QueueService';
-import { JobQuerySchema, JobSearchPreferenceSchema, QUEUE_NAMES } from '@autoapply/shared';
+import { JobQuerySchema, JobSearchPreferenceSchema, QUEUE_NAMES } from '@hirvanta/shared';
 import { AuthenticatedRequest } from '../middleware/auth';
+import { logger } from '../utils/logger';
 
 const discoveryService = new JobDiscoveryService();
 const autopilotService = AutonomousHunterService.getInstance();
@@ -271,15 +272,21 @@ export class JobsController {
 
   public static async triggerAutopilotCycle(req: AuthenticatedRequest, res: Response): Promise<void> {
     const userId = req.userId!;
-    await queueService.addJob(
-      QUEUE_NAMES.JOB_DISCOVERY,
-      'manual-autopilot-cycle',
-      { userId },
-      { userId, jobId: `autopilot:${userId}:${Math.floor(Date.now() / 60000)}` }
-    );
+    const queueHealth = await queueService.getBackendHealth();
 
-    // Execute user-scoped autonomous cycle asynchronously
-    autopilotService.executeAutonomousCycle(userId).catch(() => {});
+    if (queueHealth.redisConnected) {
+      await queueService.addJob(
+        QUEUE_NAMES.JOB_DISCOVERY,
+        'manual-autopilot-cycle',
+        { userId, autopilotCycle: true },
+        { userId, jobId: `autopilot:${userId}:${Math.floor(Date.now() / 60000)}` }
+      );
+    } else {
+      // Single-process / MongoDB fallback execution (avoid duplicate execution when worker also polls)
+      autopilotService.executeAutonomousCycle(userId).catch((err) => {
+        logger.error(`Manual autopilot cycle failed for ${userId}: ${err.message}`);
+      });
+    }
 
     res.json({
       success: true,

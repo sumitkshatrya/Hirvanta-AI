@@ -1,7 +1,7 @@
 {
-  "name": "@autoapply/shared",
+  "name": "@hirvanta/shared",
   "version": "1.0.0",
-  "description": "Shared types, schemas, and utilities for AutoApply AI",
+  "description": "Shared types, schemas, and utilities for Hirvanta AI",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {

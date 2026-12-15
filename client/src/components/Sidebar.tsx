@@ -109,10 +109,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
             </div>
             <div>
               <h1 className="font-bold text-sm tracking-tight text-adaptive text-white leading-none">
-                AutoApply <span className="text-blue-500">AI</span>
+                Hirvanta <span className="text-blue-500">AI</span>
               </h1>
-              <p className="text-[10px] text-slate-500 font-medium tracking-wider uppercase mt-0.5">
-                Career Agent OS
+              <p className="text-[10px] text-slate-500 font-medium tracking-wide mt-0.5">
+                Your Career. Autonomously.
               </p>
             </div>
           </div>

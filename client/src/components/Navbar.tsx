@@ -24,7 +24,7 @@ export const Navbar: React.FC<{
       if (onSyncComplete) {
         onSyncComplete();
       } else {
-        window.dispatchEvent(new CustomEvent('autoapply:synced'));
+        window.dispatchEvent(new CustomEvent('hirvanta:synced'));
       }
     } catch {
       // Handled gracefully

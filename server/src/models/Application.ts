@@ -6,7 +6,7 @@ import {
   IExecutionLogEntry,
   IExtractedInterviewDetails,
   APPLICATION_STATUSES,
-} from '@autoapply/shared';
+} from '@hirvanta/shared';
 
 export interface IApplicationDocument extends Document {
   userId: Schema.Types.ObjectId;

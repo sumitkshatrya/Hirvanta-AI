@@ -17,6 +17,8 @@ export const InterviewStudioPanel: React.FC = () => {
     queryFn: async () => (await api.get('/career-studio/interviews')).data,
   });
 
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const startMutation = useMutation({
     mutationFn: async () =>
       (
@@ -27,8 +29,12 @@ export const InterviewStudioPanel: React.FC = () => {
         })
       ).data,
     onSuccess: (res) => {
+      setErrorMsg(null);
       setActiveSession(res.session);
       qc.invalidateQueries({ queryKey: ['interview-studio-sessions'] });
+    },
+    onError: (err: any) => {
+      setErrorMsg(err?.response?.data?.message || err.message || 'Could not start interview session.');
     },
   });
 
@@ -52,8 +58,12 @@ export const InterviewStudioPanel: React.FC = () => {
         })
       ).data,
     onSuccess: (res) => {
+      setErrorMsg(null);
       setActiveSession(res.session);
       qc.invalidateQueries({ queryKey: ['interview-studio-sessions'] });
+    },
+    onError: (err: any) => {
+      setErrorMsg(err?.response?.data?.message || err.message || 'Could not submit answer.');
     },
   });
 
@@ -90,6 +100,12 @@ export const InterviewStudioPanel: React.FC = () => {
           </p>
         </div>
       </div>
+
+      {errorMsg && (
+        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+          {errorMsg}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
         <input

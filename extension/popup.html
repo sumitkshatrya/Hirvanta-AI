@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AutoApply AI Copilot</title>
+    <title>Hirvanta AI Copilot</title>
     <style>
       body {
         width: 340px;
@@ -75,7 +75,7 @@
     </style>
   </head>
   <body>
-    <h1>AutoApply AI — ATS Copilot (MV3)</h1>
+    <h1>Hirvanta AI — ATS Copilot (MV3)</h1>
 
     <div id="auth-box" class="card">
       <label>API Base URL</label>
@@ -84,13 +84,15 @@
       <input id="email" type="email" placeholder="you@example.com" />
       <label>Password</label>
       <input id="password" type="password" placeholder="••••••••" />
-      <button id="loginBtn">Sign In to AutoApply AI</button>
+      <button id="loginBtn">Sign In to Hirvanta AI</button>
     </div>
 
     <div id="workspace-box" class="card" style="display: none">
       <div class="small" id="userBadge">Signed in</div>
       <div class="small" id="atsStatus" style="margin: 6px 0">Inspecting active tab...</div>
       <button id="autofillBtn">Autofill &amp; Preview Form</button>
+      <label style="margin-top: 8px">Confirmation Reference (after manual submit)</label>
+      <input id="confirmationId" type="text" placeholder="e.g. GH-CONF-12345" />
       <button id="syncBtn" class="secondary">Sync Submitted Application</button>
       <button id="logoutBtn" class="secondary">Sign Out</button>
     </div>

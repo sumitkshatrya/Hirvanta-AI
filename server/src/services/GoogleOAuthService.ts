@@ -126,7 +126,9 @@ export class GoogleOAuthService {
           const newTokens = await oauth2Client.refreshAccessToken();
           oauth2Client.setCredentials(newTokens.credentials);
 
-          account.accessTokenEncrypted = encrypt(newTokens.credentials.access_token!);
+          if (newTokens.credentials.access_token) {
+            account.accessTokenEncrypted = encrypt(newTokens.credentials.access_token);
+          }
           if (newTokens.credentials.refresh_token) {
             account.refreshTokenEncrypted = encrypt(newTokens.credentials.refresh_token);
           }
@@ -137,6 +139,7 @@ export class GoogleOAuthService {
           logger.info(`Refreshed Google OAuth token for ${account.emailAddress}`);
         } catch (err: any) {
           logger.warn(`Failed to refresh Google OAuth token: ${err.message}`);
+          throw new Error(`Google OAuth token refresh failed — please reconnect Gmail: ${err.message}`);
         }
       }
     }

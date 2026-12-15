@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import mongoose from 'mongoose';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { CandidateProfile } from '../models/CandidateProfile';
 import { Job } from '../models/Job';
@@ -10,8 +11,9 @@ const matchingService = new JobMatchingService();
 
 export class MatchingController {
   public static async getRecommendations(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const minScore = req.query.minScore ? parseInt(req.query.minScore as string, 10) : 50;
-    const recommendationType = req.query.recommendation as string;
+    const parsedScore = req.query.minScore ? parseInt(String(req.query.minScore), 10) : 50;
+    const minScore = Number.isFinite(parsedScore) ? Math.min(100, Math.max(0, parsedScore)) : 50;
+    const recommendationType = typeof req.query.recommendation === 'string' ? req.query.recommendation : '';
 
     const filter: Record<string, any> = {
       userId: req.userId,
@@ -19,7 +21,10 @@ export class MatchingController {
       matchScore: { $gte: minScore },
     };
 
-    if (recommendationType) {
+    if (
+      recommendationType &&
+      ['strong_match', 'moderate_match', 'weak_match', 'not_recommended'].includes(recommendationType)
+    ) {
       filter.recommendation = recommendationType;
     }
 
@@ -64,6 +69,11 @@ export class MatchingController {
   }
 
   public static async dismissMatch(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!mongoose.Types.ObjectId.isValid(req.params.jobId)) {
+      res.status(400).json({ success: false, message: 'Invalid job ID' });
+      return;
+    }
+
     const match = await JobMatch.findOneAndUpdate(
       { userId: req.userId, jobId: req.params.jobId },
       { isDismissed: true },

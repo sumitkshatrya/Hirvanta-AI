@@ -7,7 +7,7 @@ import {
   ListingStatus,
   SubmissionMethod,
   JOB_SOURCES,
-} from '@autoapply/shared';
+} from '@hirvanta/shared';
 
 export interface IJobDocument extends Document {
   sourceId: string;

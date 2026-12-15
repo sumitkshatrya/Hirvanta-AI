@@ -125,6 +125,8 @@ export const MyResumePage: React.FC = () => {
     try {
       const payload = {
         ...formData,
+        careerGoals: profile?.careerGoals,
+        certifications: profile?.certifications,
         yearsOfExperience: Number(formData.yearsOfExperience) || 0,
         preferences: profile?.preferences || {
           desiredJobTitles: [formData.headline || 'Software Engineer'],
@@ -629,12 +631,22 @@ export const MyResumePage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-400 mb-1 font-semibold">Graduation Year / Grade</label>
+                      <label className="block text-slate-400 mb-1 font-semibold">Graduation Year</label>
                       <input
                         type="text"
-                        value={edu.endDate || edu.grade || ''}
+                        value={edu.endDate || ''}
                         onChange={(e) => handleUpdateEducation(idx, 'endDate', e.target.value)}
-                        placeholder="e.g. 2023 or 8.5 CGPA"
+                        placeholder="e.g. 2023"
+                        className="input input-sm input-bordered w-full bg-slate-900 text-white rounded-lg border-slate-700"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1 font-semibold">Grade / CGPA</label>
+                      <input
+                        type="text"
+                        value={edu.grade || ''}
+                        onChange={(e) => handleUpdateEducation(idx, 'grade', e.target.value)}
+                        placeholder="e.g. 8.5 CGPA"
                         className="input input-sm input-bordered w-full bg-slate-900 text-white rounded-lg border-slate-700"
                       />
                     </div>

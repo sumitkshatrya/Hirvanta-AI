@@ -1,9 +1,9 @@
 import { Request, Response } from 'express';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { AuthenticatedRequest } from '../middleware/auth';
-import { BillingService } from '../services/BillingService';
+import { BillingService, PLAN_CATALOG } from '../services/BillingService';
 import { Subscription, User } from '../models';
-import { PLAN_CATALOG } from '../services/BillingService';
 
 const billingService = BillingService.getInstance();
 
@@ -34,7 +34,9 @@ export class BillingController {
   public static async handleRazorpayWebhook(req: Request, res: Response): Promise<void> {
     const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
     const signature = (req.headers['x-razorpay-signature'] as string) || '';
-    const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
+    const rawBody =
+      (req as any).rawBody ||
+      (typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {}));
 
     if (!webhookSecret) {
       res.status(503).json({
@@ -51,12 +53,40 @@ export class BillingController {
     }
 
     const payload = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-    const notes = payload?.payload?.payment?.entity?.notes || payload?.notes || {};
-    const userId = notes.userId;
+    const event = String(payload?.event || '');
+    const allowedEvents = new Set([
+      'payment.captured',
+      'order.paid',
+      'subscription.activated',
+      'subscription.charged',
+    ]);
+    if (!allowedEvents.has(event)) {
+      res.json({ success: true, received: true, ignoredEvent: event || 'unknown' });
+      return;
+    }
+
+    const paymentEntity = payload?.payload?.payment?.entity;
+    if (paymentEntity?.status && ['failed', 'refunded'].includes(String(paymentEntity.status))) {
+      res.json({ success: true, received: true, ignoredStatus: paymentEntity.status });
+      return;
+    }
+
+    const notes = paymentEntity?.notes || payload?.notes || {};
+    const userId = typeof notes.userId === 'string' ? notes.userId : '';
     const tier = notes.tier as keyof typeof PLAN_CATALOG;
 
-    if (userId && tier && PLAN_CATALOG[tier]) {
+    if (userId && mongoose.Types.ObjectId.isValid(userId) && tier && PLAN_CATALOG[tier]) {
       const plan = PLAN_CATALOG[tier];
+      const expectedAmountPaise = plan.priceInrMonthly * 100;
+      if (
+        typeof paymentEntity?.amount === 'number' &&
+        expectedAmountPaise > 0 &&
+        paymentEntity.amount < expectedAmountPaise
+      ) {
+        res.status(400).json({ success: false, message: 'Payment amount below selected plan price' });
+        return;
+      }
+
       await User.updateOne({ _id: userId }, { $set: { subscriptionTier: tier } });
       await Subscription.findOneAndUpdate(
         { userId },
@@ -65,7 +95,7 @@ export class BillingController {
             tier,
             status: 'active',
             limits: plan.limits,
-            razorpayOrderId: payload?.payload?.payment?.entity?.order_id,
+            razorpayOrderId: paymentEntity?.order_id,
           },
         },
         { upsert: true }

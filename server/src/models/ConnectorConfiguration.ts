@@ -1,5 +1,5 @@
 import { Schema, model, models, Model, Document } from 'mongoose';
-import { JobSource, JOB_SOURCES } from '@autoapply/shared';
+import { JobSource, JOB_SOURCES } from '@hirvanta/shared';
 
 export interface IConnectorConfigurationDocument extends Document {
   source: JobSource;

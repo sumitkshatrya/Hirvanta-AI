@@ -41,6 +41,14 @@ export class CareerStudioController {
 
   public static async startInterview(req: AuthenticatedRequest, res: Response): Promise<void> {
     const body = StartInterviewSchema.parse(req.body);
+    if (body.jobId && !mongoose.Types.ObjectId.isValid(body.jobId)) {
+      res.status(400).json({ success: false, message: 'Invalid job ID' });
+      return;
+    }
+    if (body.applicationId && !mongoose.Types.ObjectId.isValid(body.applicationId)) {
+      res.status(400).json({ success: false, message: 'Invalid application ID' });
+      return;
+    }
     const session = await studio.startInterviewSession({
       userId: req.userId!,
       organizationId: req.organizationId,
@@ -83,6 +91,14 @@ export class CareerStudioController {
 
   public static async createFollowUpDraft(req: AuthenticatedRequest, res: Response): Promise<void> {
     const body = FollowUpDraftSchema.parse(req.body);
+    if (!mongoose.Types.ObjectId.isValid(body.recruiterId)) {
+      res.status(400).json({ success: false, message: 'Invalid recruiter ID' });
+      return;
+    }
+    if (body.applicationId && !mongoose.Types.ObjectId.isValid(body.applicationId)) {
+      res.status(400).json({ success: false, message: 'Invalid application ID' });
+      return;
+    }
     const draft = await studio.composeFollowUpDraft({
       userId: req.userId!,
       ...body,

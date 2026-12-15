@@ -1,6 +1,6 @@
 (function () {
-  if (window.__autoApplyExtensionLoaded) return;
-  window.__autoApplyExtensionLoaded = true;
+  if (window.__hirvantaExtensionLoaded) return;
+  window.__hirvantaExtensionLoaded = true;
 
   function detectAtsProvider(url) {
     const lower = (url || '').toLowerCase();
@@ -126,7 +126,7 @@
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || !msg.type) return false;
-    if (msg.type === 'AUTOAPPLY_INSPECT_PAGE') {
+    if (msg.type === 'HIRVANTA_INSPECT_PAGE') {
       const provider = detectAtsProvider(window.location.href);
       const challenge = detectVerificationChallenge();
       const hasFileInput = Boolean(document.querySelector('input[type="file"]'));
@@ -143,12 +143,12 @@
       });
       return true;
     }
-    if (msg.type === 'AUTOAPPLY_AUTOFILL_PAGE') {
+    if (msg.type === 'HIRVANTA_AUTOFILL_PAGE') {
       const result = mapAndFillForm(msg.autofill || {}, msg.screeningAnswers || []);
       sendResponse(result);
       return true;
     }
-    if (msg.type === 'AUTOAPPLY_ATTACH_RESUME') {
+    if (msg.type === 'HIRVANTA_ATTACH_RESUME') {
       const result = attachResumeBytes(msg.bytes, msg.filename);
       sendResponse(result);
       return true;

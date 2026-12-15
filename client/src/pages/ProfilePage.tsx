@@ -1023,13 +1023,17 @@ export const ProfilePage: React.FC = () => {
               <label className="block text-slate-400 mb-1 font-medium">Minimum Base Salary</label>
               <input
                 type="number"
-                value={profile.preferences?.minSalary || ''}
-                onChange={(e) =>
+                value={profile.preferences?.minSalary ?? ''}
+                onChange={(e) => {
+                  const parsed = parseInt(e.target.value, 10);
                   setProfile({
                     ...profile,
-                    preferences: { ...profile.preferences, minSalary: parseInt(e.target.value, 10) },
-                  })
-                }
+                    preferences: {
+                      ...profile.preferences,
+                      minSalary: Number.isNaN(parsed) ? undefined : parsed,
+                    },
+                  });
+                }}
                 placeholder="e.g. 130000"
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
               />
@@ -1039,13 +1043,18 @@ export const ProfilePage: React.FC = () => {
               <label className="block text-slate-400 mb-1 font-medium">Notice Period (Days)</label>
               <input
                 type="number"
-                value={profile.preferences?.noticePeriodDays || 30}
-                onChange={(e) =>
+                min={0}
+                value={profile.preferences?.noticePeriodDays ?? 30}
+                onChange={(e) => {
+                  const parsed = parseInt(e.target.value, 10);
                   setProfile({
                     ...profile,
-                    preferences: { ...profile.preferences, noticePeriodDays: parseInt(e.target.value, 10) },
-                  })
-                }
+                    preferences: {
+                      ...profile.preferences,
+                      noticePeriodDays: Number.isNaN(parsed) ? 0 : Math.max(0, parsed),
+                    },
+                  });
+                }}
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
               />
             </div>

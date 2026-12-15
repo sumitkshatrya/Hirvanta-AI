@@ -1,34 +1,35 @@
+import daisyui from 'daisyui';
+
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
-    "./client/index.html",
-    "./client/src/**/*.{js,ts,jsx,tsx}",
+    './index.html',
+    './src/**/*.{js,ts,jsx,tsx}',
+    './client/index.html',
+    './client/src/**/*.{js,ts,jsx,tsx}',
   ],
   theme: {
     extend: {
       colors: {
         brand: {
-          50: '#f0f5ff',
-          100: '#e5edff',
+          50: '#eef2ff',
+          100: '#e0e7ff',
           500: '#3b82f6',
           600: '#2563eb',
           700: '#1d4ed8',
           900: '#0f172a',
         },
-        dark: {
-          bg: '#0a0d14',
-          card: '#111726',
-          border: '#1f293d',
-          hover: '#1b2438',
-        }
+      },
+      fontFamily: {
+        sans: ['Plus Jakarta Sans', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
       },
     },
   },
-  plugins: [require("daisyui")],
+  plugins: [daisyui],
   daisyui: {
-    themes: ["dark", "night", "synthwave"],
-    darkTheme: "night",
+    themes: ['night', 'light'],
+    darkTheme: 'night',
   },
-}
+};

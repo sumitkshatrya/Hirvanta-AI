@@ -3,6 +3,7 @@ import { config } from '../config';
 import { EmailAccount } from '../models/EmailAccount';
 import { GoogleOAuthService } from './GoogleOAuthService';
 import { decrypt } from '../utils/crypto';
+import { escapeHtml, sanitizeHttpUrl } from '../utils/escape';
 import { logger } from '../utils/logger';
 
 export interface IApplicationNotificationPayload {
@@ -64,31 +65,47 @@ export class EmailNotificationService {
       timeStyle: 'medium',
     });
 
-    const finalLinkedinUrl = companyLinkedinUrl || '';
+    const finalLinkedinUrl = sanitizeHttpUrl(companyLinkedinUrl);
+    const finalWebsiteUrl = sanitizeHttpUrl(companyWebsite);
+    const finalApplyUrl = sanitizeHttpUrl(applyUrl);
     const finalContactNumber = contactNumber || '';
 
-    const subject = `[AutoApply AI] Applied: ${jobTitle} at ${company}`;
+    const safeCandidateName = escapeHtml(candidateName);
+    const safeJobTitle = escapeHtml(jobTitle);
+    const safeCompany = escapeHtml(company);
+    const safePortal = escapeHtml(portal.toUpperCase());
+    const safeLocation = escapeHtml(location || 'Remote');
+    const safeConfirmationId = escapeHtml(confirmationId);
+    const safeContactNumber = escapeHtml(finalContactNumber);
+    const safeContactEmail = escapeHtml(contactEmail || '');
+    const safeRecipientEmail = escapeHtml(recipientEmail);
+    const safeLinkedinUrl = escapeHtml(finalLinkedinUrl);
+    const safeWebsiteUrl = escapeHtml(finalWebsiteUrl);
+    const safeApplyUrl = escapeHtml(finalApplyUrl);
+    const safeFormattedDate = escapeHtml(formattedDate);
+
+    const subject = `[Hirvanta AI] Applied: ${jobTitle} at ${company}`;
 
     const textBody = `
 Hello ${candidateName},
 
-AutoApply AI has submitted your job application.
+Hirvanta AI has submitted your job application.
 
 Application Summary:
 -------------------
 • Job Title: ${jobTitle}
 • Company: ${company}
-${finalLinkedinUrl ? `• Company LinkedIn: ${finalLinkedinUrl}\n` : ''}${finalContactNumber ? `• Contact Number: ${finalContactNumber}\n` : ''}${contactEmail ? `• Recruiter Email: ${contactEmail}\n` : ''}${companyWebsite ? `• Company Website: ${companyWebsite}\n` : ''}• Platform / Portal: ${portal.toUpperCase()}
+${finalLinkedinUrl ? `• Company LinkedIn: ${finalLinkedinUrl}\n` : ''}${finalContactNumber ? `• Contact Number: ${finalContactNumber}\n` : ''}${contactEmail ? `• Recruiter Email: ${contactEmail}\n` : ''}${finalWebsiteUrl ? `• Company Website: ${finalWebsiteUrl}\n` : ''}• Platform / Portal: ${portal.toUpperCase()}
 • Location: ${location || 'Remote / Unspecified'}
 • AI Alignment Score: ${matchScore}%
 • Confirmation ID: ${confirmationId}
 • Submitted At: ${formattedDate}
-${applyUrl ? `• Job Link: ${applyUrl}\n` : ''}
+${finalApplyUrl ? `• Job Link: ${finalApplyUrl}\n` : ''}
 
 Your application was tailored using your verified profile.
 
 Best regards,
-AutoApply AI Autopilot System
+Hirvanta AI Autopilot System
 `;
 
     const htmlBody = `
@@ -96,7 +113,7 @@ AutoApply AI Autopilot System
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Application Submitted - AutoApply AI</title>
+  <title>Application Submitted - Hirvanta AI</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #0f172a; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #f8fafc;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #0f172a; padding: 40px 20px;">
@@ -113,7 +130,7 @@ AutoApply AI Autopilot System
                 Application Successfully Submitted!
               </h1>
               <p style="margin: 6px 0 0; color: #bfdbfe; font-size: 13px;">
-                Discovered & applied for ${candidateName}
+                Discovered & applied for ${safeCandidateName}
               </p>
             </td>
           </tr>
@@ -122,7 +139,7 @@ AutoApply AI Autopilot System
           <tr>
             <td style="padding: 32px 30px;">
               <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.6; color: #cbd5e1;">
-                Hi <strong>${candidateName}</strong>, your 24/7 background job hunter just completed another genuine application. Here are the confirmed details:
+                Hi <strong>${safeCandidateName}</strong>, your 24/7 background job hunter just completed another genuine application. Here are the confirmed details:
               </p>
 
               <!-- Job Details Card -->
@@ -132,19 +149,19 @@ AutoApply AI Autopilot System
                     <table width="100%" cellpadding="6" cellspacing="0">
                       <tr>
                         <td width="35%" style="color: #94a3b8; font-size: 12px; font-weight: 600; text-transform: uppercase;">Role / Position</td>
-                        <td width="65%" style="color: #f8fafc; font-size: 14px; font-weight: 700;">${jobTitle}</td>
+                        <td width="65%" style="color: #f8fafc; font-size: 14px; font-weight: 700;">${safeJobTitle}</td>
                       </tr>
                       <tr>
                         <td style="color: #94a3b8; font-size: 12px; font-weight: 600; text-transform: uppercase;">Company</td>
-                        <td style="color: #38bdf8; font-size: 14px; font-weight: 700;">${company}</td>
+                        <td style="color: #38bdf8; font-size: 14px; font-weight: 700;">${safeCompany}</td>
                       </tr>
                       ${
                         finalLinkedinUrl
                           ? `<tr>
                         <td style="color: #94a3b8; font-size: 12px; font-weight: 600; text-transform: uppercase;">Company LinkedIn</td>
                         <td style="font-size: 13px; font-weight: 600;">
-                          <a href="${finalLinkedinUrl}" target="_blank" style="color: #38bdf8; text-decoration: underline;">
-                            View ${company} on LinkedIn
+                          <a href="${safeLinkedinUrl}" target="_blank" style="color: #38bdf8; text-decoration: underline;">
+                            View ${safeCompany} on LinkedIn
                           </a>
                         </td>
                       </tr>`
@@ -155,7 +172,7 @@ AutoApply AI Autopilot System
                           ? `<tr>
                         <td style="color: #94a3b8; font-size: 12px; font-weight: 600; text-transform: uppercase;">Contact Number</td>
                         <td style="color: #34d399; font-size: 13px; font-weight: 700;">
-                          ${finalContactNumber}
+                          ${safeContactNumber}
                         </td>
                       </tr>`
                           : ''
@@ -164,27 +181,27 @@ AutoApply AI Autopilot System
                         contactEmail
                           ? `<tr>
                         <td style="color: #94a3b8; font-size: 12px; font-weight: 600; text-transform: uppercase;">Recruiter Contact</td>
-                        <td style="color: #cbd5e1; font-size: 13px;">✉️ ${contactEmail}</td>
+                        <td style="color: #cbd5e1; font-size: 13px;">✉️ ${safeContactEmail}</td>
                       </tr>`
                           : ''
                       }
                       ${
-                        companyWebsite
+                        finalWebsiteUrl
                           ? `<tr>
                         <td style="color: #94a3b8; font-size: 12px; font-weight: 600; text-transform: uppercase;">Company Website</td>
                         <td style="font-size: 13px;">
-                          <a href="${companyWebsite}" target="_blank" style="color: #93c5fd; text-decoration: underline;">${companyWebsite} ↗</a>
+                          <a href="${safeWebsiteUrl}" target="_blank" style="color: #93c5fd; text-decoration: underline;">${safeWebsiteUrl} ↗</a>
                         </td>
                       </tr>`
                           : ''
                       }
                       <tr>
                         <td style="color: #94a3b8; font-size: 12px; font-weight: 600; text-transform: uppercase;">Job Platform</td>
-                        <td style="color: #a78bfa; font-size: 13px; font-weight: 600;">${portal.toUpperCase()}</td>
+                        <td style="color: #a78bfa; font-size: 13px; font-weight: 600;">${safePortal}</td>
                       </tr>
                       <tr>
                         <td style="color: #94a3b8; font-size: 12px; font-weight: 600; text-transform: uppercase;">Location</td>
-                        <td style="color: #cbd5e1; font-size: 13px;">${location || 'Remote'}</td>
+                        <td style="color: #cbd5e1; font-size: 13px;">${safeLocation}</td>
                       </tr>
                       <tr>
                         <td style="color: #94a3b8; font-size: 12px; font-weight: 600; text-transform: uppercase;">AI Match Score</td>
@@ -192,11 +209,11 @@ AutoApply AI Autopilot System
                       </tr>
                       <tr>
                         <td style="color: #94a3b8; font-size: 12px; font-weight: 600; text-transform: uppercase;">Confirmation ID</td>
-                        <td style="color: #e2e8f0; font-size: 12px; font-family: monospace;">${confirmationId}</td>
+                        <td style="color: #e2e8f0; font-size: 12px; font-family: monospace;">${safeConfirmationId}</td>
                       </tr>
                       <tr>
                         <td style="color: #94a3b8; font-size: 12px; font-weight: 600; text-transform: uppercase;">Timestamp</td>
-                        <td style="color: #94a3b8; font-size: 12px;">${formattedDate} (IST)</td>
+                        <td style="color: #94a3b8; font-size: 12px;">${safeFormattedDate} (IST)</td>
                       </tr>
                     </table>
                   </td>
@@ -212,16 +229,16 @@ AutoApply AI Autopilot System
                         ${
                           finalLinkedinUrl
                             ? `<td>
-                          <a href="${finalLinkedinUrl}" target="_blank" style="display: inline-block; background-color: #0a66c2; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 12px 22px; border-radius: 8px;">
+                          <a href="${safeLinkedinUrl}" target="_blank" style="display: inline-block; background-color: #0a66c2; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 12px 22px; border-radius: 8px;">
                             View Company LinkedIn
                           </a>
                         </td>`
                             : ''
                         }
                         ${
-                          applyUrl
+                          finalApplyUrl
                             ? `<td>
-                          <a href="${applyUrl}" target="_blank" style="display: inline-block; background-color: #2563eb; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 12px 22px; border-radius: 8px;">
+                          <a href="${safeApplyUrl}" target="_blank" style="display: inline-block; background-color: #2563eb; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 12px 22px; border-radius: 8px;">
                             View Job Posting
                           </a>
                         </td>`
@@ -243,8 +260,8 @@ AutoApply AI Autopilot System
           <tr>
             <td style="background-color: #0b1120; padding: 20px 30px; text-align: center; border-top: 1px solid #1e293b;">
               <p style="margin: 0; font-size: 11px; color: #475569;">
-                AutoApply AI • Autonomous Job Hunting & Automated Application Suite<br/>
-                Sent directly to ${recipientEmail}
+                Hirvanta AI • Your Career. Autonomously.<br/>
+                Sent directly to ${safeRecipientEmail}
               </p>
             </td>
           </tr>
@@ -395,7 +412,7 @@ AutoApply AI Autopilot System
       recipientEmail: toEmail,
       candidateName,
       jobTitle: 'Verification Test Notification',
-      company: 'AutoApply AI Notification System',
+      company: 'Hirvanta AI Notification System',
       portal: 'system',
       location: 'Remote',
       matchScore: 100,

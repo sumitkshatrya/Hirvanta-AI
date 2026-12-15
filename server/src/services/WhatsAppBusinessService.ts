@@ -37,7 +37,7 @@ export class WhatsAppBusinessService {
     if (config.whatsapp.callMeBotApiKey) {
       try {
         const messageSummary = payload.parameters.map((p) => p.text).join(' | ');
-        const text = encodeURIComponent(`🚀 AutoApply AI Alert:\n${messageSummary}`);
+        const text = encodeURIComponent(`🚀 Hirvanta AI Alert:\n${messageSummary}`);
         await axios.get(
           `https://api.callmebot.com/whatsapp.php?phone=+${cleanPhone}&text=${text}&apikey=${config.whatsapp.callMeBotApiKey}`,
           { timeout: 8000 }
@@ -70,7 +70,7 @@ export class WhatsAppBusinessService {
     }
 
     try {
-      const url = `${config.whatsapp.apiEndpoint}/${phoneId}/messages`;
+      const url = `${config.whatsapp.apiEndpoint}/${encodeURIComponent(phoneId)}/messages`;
       
       let response;
       try {
@@ -161,7 +161,11 @@ export class WhatsAppBusinessService {
    * Webhook verification for Meta WhatsApp Cloud API
    */
   public verifyWebhook(mode: string, token: string, challenge: string): string | null {
-    if (mode === 'subscribe' && token === config.whatsapp.webhookVerifyToken) {
+    const configuredToken = config.whatsapp.webhookVerifyToken;
+    if (!configuredToken) {
+      return null;
+    }
+    if (mode === 'subscribe' && token === configuredToken) {
       logger.info('WhatsApp Webhook verification challenge accepted');
       return challenge;
     }
@@ -172,7 +176,7 @@ export class WhatsAppBusinessService {
    * Processes incoming WhatsApp webhooks (Delivery reports & user replies)
    */
   public async handleIncomingWebhook(body: any): Promise<void> {
-    const entry = body.entry?.[0];
+    const entry = body?.entry?.[0];
     const changes = entry?.changes?.[0];
     const value = changes?.value;
 
@@ -188,12 +192,19 @@ export class WhatsAppBusinessService {
     // Inbound messages (e.g. STOP / Opt-out or replies)
     if (value.messages && Array.isArray(value.messages)) {
       for (const msg of value.messages) {
-        const from = msg.from;
+        const from = String(msg.from || '').trim();
         const text = msg.text?.body?.trim().toLowerCase();
         logger.info(`Received WhatsApp message from ${from}: ${text}`);
 
-        if (text === 'stop' || text === 'unsubscribe') {
+        if ((text === 'stop' || text === 'unsubscribe') && from) {
           logger.info(`User ${from} requested WhatsApp communication opt-out.`);
+          const digits = from.replace(/[^\d]/g, '');
+          if (digits) {
+            await WhatsAppAccount.updateMany(
+              { businessPhoneNumber: { $regex: `${digits.slice(-10)}$` } },
+              { $set: { isActive: false, verificationError: 'Opted out via STOP webhook command' } }
+            ).catch(() => {});
+          }
         }
       }
     }

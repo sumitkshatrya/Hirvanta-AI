@@ -12,6 +12,7 @@ import {
   Briefcase,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { sanitizeHttpUrl } from '../lib/url';
 import { ApplicationReviewModal } from '../components/ApplicationReviewModal';
 
 export const JobDetailsPage: React.FC = () => {
@@ -202,15 +203,17 @@ export const JobDetailsPage: React.FC = () => {
             </div>
           </div>
 
-          <a
-            href={job.applicationUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="h-9 px-3.5 rounded-lg border border-slate-700/80 text-xs font-medium text-blue-400 hover:bg-slate-800/50 inline-flex items-center gap-1.5 shrink-0"
-          >
-            <span>Original Posting</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+          {sanitizeHttpUrl(job.applicationUrl) && (
+            <a
+              href={sanitizeHttpUrl(job.applicationUrl)}
+              target="_blank"
+              rel="noreferrer"
+              className="h-9 px-3.5 rounded-lg border border-slate-700/80 text-xs font-medium text-blue-400 hover:bg-slate-800/50 inline-flex items-center gap-1.5 shrink-0"
+            >
+              <span>Original Posting</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          )}
         </div>
 
         {/* Metadata Strip */}

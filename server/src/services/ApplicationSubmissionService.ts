@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import axios from 'axios';
+import mongoose from 'mongoose';
 import { chromium, Browser, Page } from 'playwright';
 import { Application, IApplicationDocument } from '../models/Application';
 import { Job, IJobDocument } from '../models/Job';
@@ -11,10 +12,12 @@ import { ResumeIntelligenceService } from './ResumeIntelligenceService';
 import { ConnectorConfiguration } from '../models/ConnectorConfiguration';
 import { AutomationSettings } from '../models/AutomationSettings';
 import { JobVerification } from '../models/JobVerification';
+import { User } from '../models/User';
+import { PLAN_CATALOG } from './BillingService';
 import { config } from '../config';
 import { decrypt, hashString } from '../utils/crypto';
 import { logger } from '../utils/logger';
-import { IExecutionLogEntry, SubmissionMethod } from '@autoapply/shared';
+import { IExecutionLogEntry, SubmissionMethod } from '@hirvanta/shared';
 
 export interface SubmissionReceipt {
   success: boolean;
@@ -684,7 +687,14 @@ export class GreenhouseSubmissionAdapter implements ISubmissionAdapter {
     ];
 
     const connector = await ConnectorConfiguration.findOne({ source: 'greenhouse' }).catch(() => null);
-    const apiKey = connector?.apiKeyEncrypted ? decrypt(connector.apiKeyEncrypted) : process.env.GREENHOUSE_JOB_BOARD_API_KEY;
+    let apiKey = process.env.GREENHOUSE_JOB_BOARD_API_KEY;
+    if (connector?.apiKeyEncrypted) {
+      try {
+        apiKey = decrypt(connector.apiKeyEncrypted);
+      } catch (err: any) {
+        logs.push(logEntry('warn', 'greenhouse_key_decrypt', `Could not decrypt stored Greenhouse API key: ${err.message}`));
+      }
+    }
 
     // Official Greenhouse Job Board API submission (only when a real board API key is configured)
     if (apiKey && job.rawData?.boardToken && !options.dryRun) {
@@ -757,7 +767,14 @@ export class LeverSubmissionAdapter implements ISubmissionAdapter {
     ];
 
     const connector = await ConnectorConfiguration.findOne({ source: 'lever' }).catch(() => null);
-    const apiKey = connector?.apiKeyEncrypted ? decrypt(connector.apiKeyEncrypted) : process.env.LEVER_POSTINGS_API_KEY;
+    let apiKey = process.env.LEVER_POSTINGS_API_KEY;
+    if (connector?.apiKeyEncrypted) {
+      try {
+        apiKey = decrypt(connector.apiKeyEncrypted);
+      } catch (err: any) {
+        logs.push(logEntry('warn', 'lever_key_decrypt', `Could not decrypt stored Lever API key: ${err.message}`));
+      }
+    }
 
     if (apiKey && job.rawData?.companySlug && !options.dryRun) {
       try {
@@ -897,13 +914,11 @@ export class ApplicationSubmissionService {
         );
         await JobVerification.create({
           jobId: job._id,
-          source: job.source,
-          applicationUrl: job.applicationUrl,
+          checkedAt: new Date(),
           isActive: false,
-          status: 'expired',
           httpStatus: resp.status,
-          verificationMethod: 'http_head',
-          verifiedAt: new Date(),
+          verificationMethod: 'http_get',
+          reason: `Job returned HTTP ${resp.status} (expired).`,
         }).catch(() => {});
         return { available: false, statusCode: resp.status, reason: `Job returned HTTP ${resp.status} (expired).` };
       }
@@ -1063,15 +1078,26 @@ export class ApplicationSubmissionService {
 
     // Enforce per-user daily application limit (unless dryRun)
     if (!options.dryRun) {
-      const settings = await AutomationSettings.findOne({ userId: existing.userId }).lean();
-      const dailyLimit = settings?.dailyApplicationLimit || 25;
+      const [settings, userDoc] = await Promise.all([
+        AutomationSettings.findOne({ userId: existing.userId }).lean(),
+        mongoose.connection.readyState === 1
+          ? User.findById(existing.userId).select('subscriptionTier').lean().catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      const tierKey = (userDoc?.subscriptionTier || 'free') as keyof typeof PLAN_CATALOG;
+      const planCap = userDoc ? (PLAN_CATALOG[tierKey]?.limits.maxDailyApplications ?? 25) : 500;
+      const dailyLimit = Math.min(settings?.dailyApplicationLimit || 25, planCap);
       const startOfDay = new Date();
       startOfDay.setHours(0, 0, 0, 0);
       const todaySubmitted = await Application.countDocuments({
         _id: { $ne: existing._id },
         userId: existing.userId,
         status: { $in: ['applied', 'submitting', 'under_review', 'interview', 'offer', 'rejected'] },
-        createdAt: { $gte: startOfDay },
+        $or: [
+          { 'submissionResult.submittedAt': { $gte: startOfDay } },
+          { lastAttemptAt: { $gte: startOfDay } },
+          { createdAt: { $gte: startOfDay } },
+        ],
       });
       if (todaySubmitted >= dailyLimit) {
         throw new Error(`Daily application limit (${dailyLimit}) reached for today.`);
@@ -1196,7 +1222,21 @@ export class ApplicationSubmissionService {
       adapter = this.browserAdapter;
     }
 
-    const receipt = await adapter.submit(application, job, profile, options);
+    let receipt: SubmissionReceipt;
+    try {
+      receipt = await adapter.submit(application, job, profile, options);
+    } catch (adapterErr: any) {
+      application.status = 'failed';
+      application.submittingStartedAt = undefined;
+      application.failureReason = adapterErr?.message || 'Unexpected submission adapter error';
+      application.timeline.push({
+        status: 'failed',
+        changedAt: new Date(),
+        notes: `Adapter error: ${application.failureReason}`,
+      });
+      await application.save();
+      throw adapterErr;
+    }
     application.executionLogs = [...(application.executionLogs || []), ...receipt.logs].slice(-100);
     application.submittingStartedAt = undefined;
 

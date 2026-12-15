@@ -41,8 +41,8 @@ export const LoginPage: React.FC = () => {
           <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 mb-1">
             <Zap className="w-5 h-5 text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-adaptive text-white tracking-tight">AutoApply AI</h1>
-          <p className="text-xs text-slate-400">Sign in to your autonomous career workspace</p>
+          <h1 className="text-2xl font-bold text-adaptive text-white tracking-tight">Hirvanta AI</h1>
+          <p className="text-xs text-slate-400">Your Career. Autonomously.</p>
         </div>
 
         <div className="p-6 sm:p-8 rounded-2xl surface-panel bg-[#0f131d] border border-slate-800/80 space-y-5">

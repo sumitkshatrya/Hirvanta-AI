@@ -9,7 +9,7 @@ import { AIService } from './AIService';
 import {
   EmailReplyClassification,
   IExtractedInterviewDetails,
-} from '@autoapply/shared';
+} from '@hirvanta/shared';
 import { logger } from '../utils/logger';
 
 const { google } = require('googleapis');
@@ -254,7 +254,6 @@ Return JSON:
       classification: 'general_reply',
       confidence: 70,
       extractedDetails: {},
-      suggestedApplicationStatus: 'under_review',
     };
   }
 
@@ -299,17 +298,32 @@ Return JSON:
         .limit(50);
 
       const matchedApp = apps.find((a: any) => {
-        const company = (a.jobId?.company || '').toLowerCase();
-        const contactEmail = (a.jobId?.contactEmail || '').toLowerCase();
-        if (contactEmail && contactEmail === senderEmail.toLowerCase()) return true;
-        if (company && company.length >= 3 && (combinedText.includes(company) || senderDomain.includes(company.replace(/[^a-z0-9]/g, '')))) {
-          return true;
+        const company = (a.jobId?.company || '').toLowerCase().trim();
+        const contactEmail = (a.jobId?.contactEmail || '').toLowerCase().trim();
+        if (contactEmail && contactEmail === senderEmail.toLowerCase().trim()) return true;
+        const cleanCompany = company.replace(/[^a-z0-9]/g, '');
+        if (company && cleanCompany.length >= 4) {
+          const wordMatch = new RegExp(`\\b${company.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(combinedText);
+          if (wordMatch || (senderDomain.length >= 4 && senderDomain === cleanCompany)) {
+            return true;
+          }
         }
         return false;
       });
 
       if (matchedApp) {
-        matchedApp.status = analysis.suggestedApplicationStatus as any;
+        const statusRank: Record<string, number> = {
+          applied: 1,
+          under_review: 2,
+          interview: 3,
+          rejected: 4,
+          offer: 5,
+        };
+        const currentRank = statusRank[matchedApp.status] || 0;
+        const nextRank = statusRank[analysis.suggestedApplicationStatus] || 0;
+        if (nextRank >= currentRank) {
+          matchedApp.status = analysis.suggestedApplicationStatus as any;
+        }
         if (analysis.classification === 'interview_invitation') {
           matchedApp.interviewDetails = {
             ...analysis.extractedDetails,

@@ -7,17 +7,30 @@ try {
 
 import mongoose from 'mongoose';
 import { createApp } from './app';
-import { config } from './config';
+import { config, DEFAULT_DEV_ENCRYPTION_KEY, DEFAULT_DEV_JWT_SECRET } from './config';
 import { logger } from './utils/logger';
 import { Job } from './models/Job';
 import { JobDiscoveryService } from './services/JobDiscoveryService';
 
 async function bootstrap() {
+  if (config.env === 'production') {
+    if (
+      !process.env.JWT_SECRET ||
+      config.jwtSecret === DEFAULT_DEV_JWT_SECRET ||
+      !process.env.ENCRYPTION_KEY ||
+      config.encryptionKey === DEFAULT_DEV_ENCRYPTION_KEY
+    ) {
+      throw new Error(
+        'FATAL: JWT_SECRET and ENCRYPTION_KEY must be explicitly configured with non-default secrets in production.'
+      );
+    }
+  }
+
   const app = createApp();
 
   // 1. Bind HTTP listener immediately so cloud health checks (Render/AWS/GCP) pass instantly
   const server = app.listen(config.port, '0.0.0.0', () => {
-    logger.info(`🚀 AutoApply AI REST Server running on port ${config.port} (${config.env})`);
+    logger.info(`🚀 Hirvanta AI REST Server running on port ${config.port} (${config.env})`);
   });
 
   server.on('error', (err: any) => {

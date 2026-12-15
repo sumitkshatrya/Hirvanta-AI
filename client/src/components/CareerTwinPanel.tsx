@@ -38,6 +38,9 @@ export const CareerTwinPanel: React.FC = () => {
       qc.invalidateQueries({ queryKey: ['career-twin'] });
       setStatusMsg(`Synchronized ${res.syncedFactsCount ?? 0} facts into Career Twin.`);
     },
+    onError: (err: any) => {
+      setStatusMsg(`Sync failed: ${err?.response?.data?.message || err.message}`);
+    },
   });
 
   const memoryMutation = useMutation({
@@ -49,6 +52,9 @@ export const CareerTwinPanel: React.FC = () => {
       setMinLpaDraft(null);
       setWorkAuthDraft(null);
       setStatusMsg('Career Twin memory and preferences saved.');
+    },
+    onError: (err: any) => {
+      setStatusMsg(`Failed to save Career Twin memory: ${err?.response?.data?.message || err.message}`);
     },
   });
 
@@ -69,6 +75,9 @@ export const CareerTwinPanel: React.FC = () => {
       qc.invalidateQueries({ queryKey: ['career-twin'] });
       qc.invalidateQueries({ queryKey: ['profile'] });
     },
+    onError: (err: any) => {
+      setStatusMsg(`Fact update failed: ${err?.response?.data?.message || err.message}`);
+    },
   });
 
   const addFactMutation = useMutation({
@@ -85,6 +94,9 @@ export const CareerTwinPanel: React.FC = () => {
       setNewFact({ category: 'certification', label: '', value: '' });
       qc.invalidateQueries({ queryKey: ['career-twin'] });
       setStatusMsg('Verified fact added to Career Twin.');
+    },
+    onError: (err: any) => {
+      setStatusMsg(`Failed to add fact: ${err?.response?.data?.message || err.message}`);
     },
   });
 

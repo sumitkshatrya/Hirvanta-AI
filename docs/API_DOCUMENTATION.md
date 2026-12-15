@@ -1,4 +1,4 @@
-# AutoApply AI - REST API Specification
+# Hirvanta AI - REST API Specification
 
 Base URL: `/api`
 

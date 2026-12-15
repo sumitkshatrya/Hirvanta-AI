@@ -78,7 +78,8 @@ describe('Frontend Stores, Components & UI Screens', () => {
         <LandingPage />
       </MemoryRouter>
     );
-    expect(landingHtml).toContain('AutoApply AI');
+    expect(landingHtml).toContain('Hirvanta AI');
+    expect(landingHtml).toContain('Your Career. Autonomously.');
     expect(landingHtml).toContain('Transparent India-First INR Pricing');
     expect(landingHtml).toContain('End-to-End Architecture Walkthrough');
     expect(landingHtml).toContain('Privacy, DPDP/GDPR Portability');

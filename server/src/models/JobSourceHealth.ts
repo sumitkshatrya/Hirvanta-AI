@@ -1,5 +1,5 @@
 import { Schema, model, models, Model, Document } from 'mongoose';
-import { JobSource, JOB_SOURCES } from '@autoapply/shared';
+import { JobSource, JOB_SOURCES } from '@hirvanta/shared';
 
 export type SourceHealthStatus = 'healthy' | 'degraded' | 'down' | 'requires_credentials' | 'disabled';
 

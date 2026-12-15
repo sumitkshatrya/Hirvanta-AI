@@ -3,7 +3,7 @@ import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
 import { BackgroundTask } from '../models/BackgroundTask';
 import { config } from '../config';
-import { QUEUE_NAMES } from '@autoapply/shared';
+import { QUEUE_NAMES } from '@hirvanta/shared';
 import { logger } from '../utils/logger';
 
 export interface QueueBackendHealth {
@@ -118,7 +118,13 @@ export class QueueService extends EventEmitter {
     queueName: string,
     jobName: string,
     data: any,
-    options?: { delay?: number; jobId?: string; maxAttempts?: number; userId?: string }
+    options?: {
+      delay?: number;
+      jobId?: string;
+      maxAttempts?: number;
+      userId?: string;
+      allowSelfReschedule?: boolean;
+    }
   ): Promise<{ id: string; backend: 'bullmq_redis' | 'mongodb'; deduplicated?: boolean }> {
     const runAt = options?.delay ? new Date(Date.now() + options.delay) : new Date();
     const dedupKey = options?.jobId;
@@ -128,7 +134,7 @@ export class QueueService extends EventEmitter {
       const existing = await BackgroundTask.findOne({
         queueName,
         dedupKey,
-        status: { $in: ['pending', 'processing'] },
+        status: { $in: options?.allowSelfReschedule ? ['pending'] : ['pending', 'processing'] },
       });
       if (existing) {
         return {
@@ -139,11 +145,13 @@ export class QueueService extends EventEmitter {
       }
     }
 
+    const useBullMq = this.redisConnected && this.queues.has(queueName);
     const task = await BackgroundTask.create({
       queueName,
       jobName,
       userId: options?.userId || data?.userId,
       dedupKey,
+      dispatchBackend: useBullMq ? 'bullmq' : 'mongodb',
       data: data || {},
       status: 'pending',
       attempts: 0,
@@ -151,7 +159,7 @@ export class QueueService extends EventEmitter {
       runAt,
     });
 
-    if (this.redisConnected && this.queues.has(queueName)) {
+    if (useBullMq) {
       const queue = this.queues.get(queueName)!;
       await queue.add(
         jobName,
@@ -254,6 +262,20 @@ export class QueueService extends EventEmitter {
    * Cancels pending tasks for a user (e.g. emergency stop)
    */
   public async cancelUserPendingTasks(userId: string): Promise<number> {
+    const pendingTasks = await BackgroundTask.find({ userId, status: 'pending' })
+      .select('_id queueName dedupKey dispatchBackend')
+      .lean();
+
+    if (this.redisConnected && pendingTasks.length > 0) {
+      for (const t of pendingTasks) {
+        if (t.dispatchBackend === 'bullmq' && this.queues.has(t.queueName)) {
+          const q = this.queues.get(t.queueName)!;
+          const bullJobId = t.dedupKey || t._id.toString();
+          await q.remove(bullJobId).catch(() => {});
+        }
+      }
+    }
+
     const res = await BackgroundTask.updateMany(
       { userId, status: 'pending' },
       { $set: { status: 'canceled', lastError: 'Canceled by user stop-all command' } }

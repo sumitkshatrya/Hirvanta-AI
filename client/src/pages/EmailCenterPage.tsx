@@ -61,7 +61,10 @@ export const EmailCenterPage: React.FC = () => {
     e.preventDefault();
     setNotice(null);
     try {
-      const res = await api.post('/email/connect-smtp', smtpForm);
+      const res = await api.post('/email/connect-smtp', {
+        ...smtpForm,
+        port: Number(smtpForm.port) || 465,
+      });
       setNotice(res.data.message);
       setShowConnectModal(false);
       await loadEmailCenter();
@@ -287,8 +290,13 @@ export const EmailCenterPage: React.FC = () => {
                 <input
                   type="number"
                   required
-                  value={smtpForm.port}
-                  onChange={(e) => setSmtpForm({ ...smtpForm, port: parseInt(e.target.value, 10) })}
+                  min={1}
+                  max={65535}
+                  value={smtpForm.port || ''}
+                  onChange={(e) => {
+                    const parsed = parseInt(e.target.value, 10);
+                    setSmtpForm({ ...smtpForm, port: Number.isNaN(parsed) ? 0 : parsed });
+                  }}
                   className="h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
                 />
               </div>

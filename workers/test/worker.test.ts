@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { config } from '../src/config';
 import { BackgroundTask } from '../src/models/BackgroundTask';
 import { executeQueueTask } from '../src/index';
-import { QUEUE_NAMES } from '@autoapply/shared';
+import { QUEUE_NAMES } from '@hirvanta/shared';
 
-describe('AutoApply AI Worker Engine & Task Model Tests', () => {
+describe('Hirvanta AI Worker Engine & Task Model Tests', () => {
   it('should load worker configuration with valid defaults', () => {
     expect(config.concurrency).toBeGreaterThan(0);
     expect(config.pollIntervalMs).toBeGreaterThanOrEqual(100);

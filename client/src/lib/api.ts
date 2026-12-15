@@ -11,7 +11,7 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('autoapply_token');
+  const token = localStorage.getItem('hirvanta_token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -21,11 +21,15 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && typeof window !== 'undefined') {
       // Don't auto-redirect on login or register checks
       if (!window.location.pathname.includes('/login') && !window.location.pathname.includes('/register')) {
-        localStorage.removeItem('autoapply_token');
-        localStorage.removeItem('autoapply_user');
+        localStorage.removeItem('hirvanta_token');
+        localStorage.removeItem('hirvanta_user');
+        window.dispatchEvent(new CustomEvent('hirvanta:unauthorized'));
+        if (window.location.pathname !== '/') {
+          window.location.assign('/login');
+        }
       }
     }
     return Promise.reject(error);

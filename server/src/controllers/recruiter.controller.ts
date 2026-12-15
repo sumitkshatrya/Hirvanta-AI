@@ -1,4 +1,7 @@
 import { Request, Response } from 'express';
+import mongoose from 'mongoose';
+import jwt from 'jsonwebtoken';
+import { config } from '../config';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { RecruiterContact } from '../models/RecruiterContact';
 import { OutreachMessage } from '../models/OutreachMessage';
@@ -40,6 +43,14 @@ export class RecruiterController {
 
   public static async sendOutreach(req: AuthenticatedRequest, res: Response): Promise<void> {
     const { recruiterId, jobId } = req.body;
+    if (!recruiterId || !mongoose.Types.ObjectId.isValid(recruiterId)) {
+      res.status(400).json({ success: false, message: 'Valid recruiterId is required' });
+      return;
+    }
+    if (jobId && !mongoose.Types.ObjectId.isValid(jobId)) {
+      res.status(400).json({ success: false, message: 'Invalid jobId' });
+      return;
+    }
 
     try {
       const message = await recruiterService.sendOutreachMessage(
@@ -59,7 +70,7 @@ export class RecruiterController {
   }
 
   public static async optOutWebhook(req: Request, res: Response): Promise<void> {
-    const { email, token } = req.body;
+    const { email, token } = req.body || {};
     if (token && typeof token === 'string') {
       try {
         const verified = recruiterService.verifyOptOutToken(token);
@@ -75,12 +86,37 @@ export class RecruiterController {
       }
     }
 
-    if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      res.status(400).json({ success: false, message: 'Valid email or signed opt-out token required' });
+    // Without a signed opt-out token, require authenticated session to scope opt-out strictly to caller's tenant
+    const authHeader = req.headers.authorization;
+    let scopedUserId: string | undefined;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      try {
+        const decoded = jwt.verify(authHeader.split(' ')[1], config.jwtSecret) as {
+          userId?: string;
+          purpose?: string;
+        };
+        if (decoded?.userId && (!decoded.purpose || decoded.purpose === 'auth')) {
+          scopedUserId = decoded.userId;
+        }
+      } catch {
+        // Fall through to 401 below
+      }
+    }
+
+    if (!scopedUserId) {
+      res.status(401).json({
+        success: false,
+        message: 'Signed opt-out token or authenticated session required',
+      });
       return;
     }
 
-    await recruiterService.handleOptOut(email.trim());
-    res.json({ success: true, message: `Email ${email.trim()} has been unsubscribed from all recruiter outreach.` });
+    if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      res.status(400).json({ success: false, message: 'Valid email required' });
+      return;
+    }
+
+    await recruiterService.handleOptOut(email.trim(), scopedUserId);
+    res.json({ success: true, message: `Email ${email.trim()} has been unsubscribed from your recruiter outreach.` });
   }
 }

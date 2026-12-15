@@ -10,6 +10,7 @@ import {
   SkillGapReport,
 } from '../models';
 import { AIService } from './AIService';
+import { escapeRegex } from '../utils/escape';
 
 export class CareerStudioService {
   private static instance: CareerStudioService;
@@ -36,6 +37,13 @@ export class CareerStudioService {
     jobId?: string;
     applicationId?: string;
   }) {
+    if (params.applicationId) {
+      const ownedApp = await Application.findOne({ _id: params.applicationId, userId: params.userId }).select('_id');
+      if (!ownedApp) {
+        throw Object.assign(new Error('Application not found'), { statusCode: 404 });
+      }
+    }
+
     const [profile, memory] = await Promise.all([
       CandidateProfile.findOne({ userId: params.userId }),
       CareerMemory.findOne({ userId: params.userId }),
@@ -221,9 +229,10 @@ export class CareerStudioService {
     const roleTokens = params.targetRole
       .split(/\s+/)
       .map((t) => t.trim())
-      .filter((t) => t.length >= 2);
+      .filter((t) => t.length >= 2)
+      .map(escapeRegex);
 
-    const roleRegex = roleTokens.length > 0 ? roleTokens.join('|') : params.targetRole;
+    const roleRegex = roleTokens.length > 0 ? roleTokens.join('|') : escapeRegex(params.targetRole);
     let jobs = await Job.find({
       isExpired: false,
       title: { $regex: roleRegex, $options: 'i' },

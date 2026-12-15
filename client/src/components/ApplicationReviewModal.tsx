@@ -9,6 +9,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { sanitizeHttpUrl } from '../lib/url';
 
 interface ApplicationReviewModalProps {
   application: any | null;
@@ -165,9 +166,9 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
                 )}
               </div>
               <div className="flex items-center gap-3">
-                {targetJob?.applicationUrl && (
+                {sanitizeHttpUrl(targetJob?.applicationUrl) && (
                   <a
-                    href={targetJob.applicationUrl}
+                    href={sanitizeHttpUrl(targetJob.applicationUrl)}
                     target="_blank"
                     rel="noreferrer"
                     className="text-blue-400 hover:underline inline-flex items-center gap-1 text-[11px]"
@@ -248,7 +249,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
               className="mt-0.5 rounded border-slate-700 bg-slate-950 text-blue-600"
             />
             <span className="text-slate-200 leading-relaxed">
-              I confirm that all details in my tailored resume, cover letter, and screening answers are accurate and authorize AutoApply AI to submit this application to{' '}
+              I confirm that all details in my tailored resume, cover letter, and screening answers are accurate and authorize Hirvanta AI to submit this application to{' '}
               <strong>{targetJob?.company || 'this employer'}</strong>.
             </span>
           </label>

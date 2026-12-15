@@ -12,7 +12,7 @@ import { ApplicationGenerationService } from '../services/ApplicationGenerationS
 import { ApplicationSubmissionService } from '../services/ApplicationSubmissionService';
 import { hashString } from '../utils/crypto';
 import { logAuditEvent } from '../middleware/audit';
-import { APPLICATION_STATUSES, ApplicationStatus } from '@autoapply/shared';
+import { APPLICATION_STATUSES, ApplicationStatus } from '@hirvanta/shared';
 
 const generationService = new ApplicationGenerationService();
 const submissionService = new ApplicationSubmissionService();
@@ -56,11 +56,15 @@ const UpdateStatusSchema = z.object({
 
 export class ApplicationsController {
   public static async listApplications(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const status = req.query.status as ApplicationStatus;
+    const rawStatus = typeof req.query.status === 'string' ? req.query.status : undefined;
     const filter: Record<string, any> = { userId: req.userId };
 
-    if (status) {
-      filter.status = status;
+    if (rawStatus) {
+      if (!(APPLICATION_STATUSES as readonly string[]).includes(rawStatus)) {
+        res.status(400).json({ success: false, message: 'Invalid application status filter' });
+        return;
+      }
+      filter.status = rawStatus as ApplicationStatus;
     }
 
     const applications = await Application.find(filter)
@@ -169,6 +173,12 @@ export class ApplicationsController {
       await ApprovedSnapshot.findOneAndUpdate(
         { userId: req.userId, applicationId: application._id },
         {
+          $setOnInsert: {
+            userId: req.userId,
+            organizationId: req.organizationId,
+            applicationId: application._id,
+            jobId: application.jobId,
+          },
           $set: {
             coverLetterSnapshot: application.coverLetter,
             answersSnapshot: application.answers.map((a) => ({ question: a.question, answer: a.answer })),
@@ -177,7 +187,8 @@ export class ApplicationsController {
             ipAddress: req.ip,
             userAgent: req.headers['user-agent'],
           },
-        }
+        },
+        { upsert: true }
       );
     }
 
@@ -231,13 +242,22 @@ export class ApplicationsController {
       await ApprovedSnapshot.findOneAndUpdate(
         { userId: req.userId, applicationId: application._id },
         {
+          $setOnInsert: {
+            userId: req.userId,
+            organizationId: req.organizationId,
+            applicationId: application._id,
+            jobId: application.jobId,
+            coverLetterSnapshot: application.coverLetter,
+            answersSnapshot: (application.answers || []).map((a) => ({ question: a.question, answer: a.answer })),
+          },
           $set: {
             consentGiven: true,
             consentTimestamp: new Date(),
             ipAddress: req.ip,
             userAgent: req.headers['user-agent'],
           },
-        }
+        },
+        { upsert: true }
       );
     }
 
@@ -315,6 +335,9 @@ export class ApplicationsController {
     });
 
     await application.save();
+    const populated = await Application.findById(application._id)
+      .populate('jobId')
+      .populate('tailoredResumeId');
 
     await logAuditEvent(req, 'APPLICATION_MANUAL_HANDOFF_COMPLETE', 'Application', application._id.toString(), {
       confirmationId: confirmationId.trim(),
@@ -323,7 +346,7 @@ export class ApplicationsController {
     res.json({
       success: true,
       message: 'Manual handoff recorded and application marked as applied.',
-      application,
+      application: populated || application,
     });
   }
 
@@ -342,6 +365,14 @@ export class ApplicationsController {
 
     if (!application) {
       res.status(404).json({ success: false, message: 'Application not found' });
+      return;
+    }
+
+    if (status === 'applied' && !application.submissionResult?.verified) {
+      res.status(400).json({
+        success: false,
+        message: 'Cannot mark as applied without verified submission or manual handoff confirmation receipt.',
+      });
       return;
     }
 

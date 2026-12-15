@@ -34,7 +34,7 @@ async function apiRequest(path, options = {}) {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || !message.type) return false;
 
-  if (message.type === 'AUTOAPPLY_LOGIN') {
+  if (message.type === 'HIRVANTA_LOGIN') {
     (async () => {
       try {
         const apiBase = (message.apiBaseUrl || DEFAULT_API_BASE).replace(/\/$/, '');
@@ -43,9 +43,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: message.email, password: message.password }),
         });
-        const data = await resp.json();
+        const rawText = await resp.text();
+        let data = {};
+        try {
+          data = rawText ? JSON.parse(rawText) : {};
+        } catch {
+          throw new Error(`API ${resp.status}: ${rawText.slice(0, 120) || resp.statusText}`);
+        }
         if (!resp.ok || !data?.token) {
-          throw new Error(data?.message || 'Authentication failed');
+          throw new Error(data?.message || `Authentication failed (${resp.status})`);
         }
         chrome.storage.local.set({ apiBaseUrl: apiBase, authToken: data.token, userEmail: message.email }, () => {
           sendResponse({ ok: true, user: data.user });
@@ -57,21 +63,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === 'AUTOAPPLY_LOGOUT') {
+  if (message.type === 'HIRVANTA_LOGOUT') {
     chrome.storage.local.remove(['authToken', 'userEmail'], () => {
       sendResponse({ ok: true });
     });
     return true;
   }
 
-  if (message.type === 'AUTOAPPLY_FETCH_PROFILE') {
+  if (message.type === 'HIRVANTA_FETCH_PROFILE') {
     apiRequest('/applications/extension/autofill-profile')
       .then((data) => sendResponse({ ok: true, autofill: data.autofill }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }
 
-  if (message.type === 'AUTOAPPLY_FETCH_RESUME_PDF') {
+  if (message.type === 'HIRVANTA_FETCH_RESUME_PDF') {
     (async () => {
       try {
         const { apiBaseUrl, authToken } = await getConfig();
@@ -91,7 +97,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === 'AUTOAPPLY_SYNC_SUBMISSION') {
+  if (message.type === 'HIRVANTA_SYNC_SUBMISSION') {
     apiRequest('/applications/extension/sync', {
       method: 'POST',
       body: JSON.stringify(message.payload),

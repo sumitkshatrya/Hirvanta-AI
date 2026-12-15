@@ -53,37 +53,39 @@ export class AdminController {
       { source: 'remoteok', displayName: 'RemoteOK Public API', isEnabled: true },
       { source: 'weworkremotely', displayName: 'WeWorkRemotely RSS Feed', isEnabled: true },
       { source: 'ycombinator', displayName: 'HN / YC Hiring Feed', isEnabled: true },
-      { source: 'linkedin', displayName: 'LinkedIn Public Guest Job Search', isEnabled: true },
+      { source: 'linkedin', displayName: 'LinkedIn Public Guest Job Search', isEnabled: false },
       { source: 'indeed', displayName: 'Indeed (Authorized Feed Required)', isEnabled: false },
       { source: 'naukri', displayName: 'Naukri (Authorized Feed Required)', isEnabled: false },
       { source: 'wellfound', displayName: 'Wellfound (Public Listing Feed)', isEnabled: true },
       { source: 'internshala', displayName: 'Internshala Public Feed', isEnabled: true },
     ];
 
-    for (const c of defaultConnectors) {
-      const stats = sourceStatsMap.get(c.source);
-      await ConnectorConfiguration.findOneAndUpdate(
-        { source: c.source },
-        {
-          $setOnInsert: {
-            source: c.source,
-            displayName: c.displayName,
-            isEnabled: c.isEnabled,
-            rateLimitPerMinute: 30,
+    await Promise.all(
+      defaultConnectors.map((c) => {
+        const stats = sourceStatsMap.get(c.source);
+        return ConnectorConfiguration.findOneAndUpdate(
+          { source: c.source },
+          {
+            $setOnInsert: {
+              source: c.source,
+              displayName: c.displayName,
+              isEnabled: c.isEnabled,
+              rateLimitPerMinute: 30,
+            },
+            ...(stats
+              ? {
+                  $set: {
+                    jobsFetchedTotal: stats.count,
+                    lastSyncAt: stats.lastDiscovered,
+                    lastSyncStatus: stats.count > 0 ? 'success' : 'idle',
+                  },
+                }
+              : {}),
           },
-          ...(stats
-            ? {
-                $set: {
-                  jobsFetchedTotal: stats.count,
-                  lastSyncAt: stats.lastDiscovered,
-                  lastSyncStatus: stats.count > 0 ? 'success' : 'idle',
-                },
-              }
-            : {}),
-        },
-        { upsert: true }
-      );
-    }
+          { upsert: true }
+        );
+      })
+    );
 
     const connectors = await ConnectorConfiguration.find().sort({ jobsFetchedTotal: -1, source: 1 });
 

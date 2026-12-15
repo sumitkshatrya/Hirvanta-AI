@@ -10,7 +10,7 @@ import { Worker } from 'bullmq';
 import IORedis from 'ioredis';
 import { config } from './config';
 import { BackgroundTask, IBackgroundTaskDocument } from './models/BackgroundTask';
-import { QUEUE_NAMES } from '@autoapply/shared';
+import { QUEUE_NAMES } from '@hirvanta/shared';
 import {
   AgentOrchestratorService,
   ApplicationGenerationService,
@@ -22,14 +22,14 @@ import {
   QueueService,
   RecruiterOutreachService,
   WhatsAppBusinessService,
-} from '@autoapply/server/dist/services';
+} from '@hirvanta/server/dist/services';
 import {
   Application,
   AutomationSettings,
   CandidateProfile,
   Job,
   Notification,
-} from '@autoapply/server/dist/models';
+} from '@hirvanta/server/dist/models';
 
 const logger = {
   info: (msg: string, ...args: any[]) => console.log(`[WORKER-INFO] [${new Date().toISOString()}] ${msg}`, ...args),
@@ -65,7 +65,7 @@ export async function executeQueueTask(queueName: string, data: Record<string, a
             QUEUE_NAMES.JOB_DISCOVERY,
             'autonomous-autopilot-cycle',
             { autopilotCycle: true, recurringIntervalMs: data.recurringIntervalMs },
-            { delay: data.recurringIntervalMs, jobId: 'autopilot:global-cycle' }
+            { delay: data.recurringIntervalMs, jobId: 'autopilot:global-cycle', allowSelfReschedule: true }
           );
         }
       } else {
@@ -204,6 +204,7 @@ async function processNextMongoTask(): Promise<boolean> {
     const task = await BackgroundTask.findOneAndUpdate(
       {
         status: 'pending',
+        dispatchBackend: { $ne: 'bullmq' },
         runAt: { $lte: new Date() },
       },
       {
@@ -250,12 +251,34 @@ async function processNextMongoTask(): Promise<boolean> {
 async function releaseStaleTasks(): Promise<void> {
   try {
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-    const result = await BackgroundTask.updateMany(
-      { status: 'processing', lockedAt: { $lt: fiveMinutesAgo } },
+    const retryableResult = await BackgroundTask.updateMany(
+      {
+        status: 'processing',
+        lockedAt: { $lt: fiveMinutesAgo },
+        $expr: { $lt: ['$attempts', '$maxAttempts'] },
+      },
       { $set: { status: 'pending', lockedBy: undefined } }
     );
-    if (result.modifiedCount > 0) {
-      logger.warn(`Released ${result.modifiedCount} stale locked tasks back to queue.`);
+    if (retryableResult.modifiedCount > 0) {
+      logger.warn(`Released ${retryableResult.modifiedCount} stale locked tasks back to queue.`);
+    }
+
+    const exhaustedResult = await BackgroundTask.updateMany(
+      {
+        status: 'processing',
+        lockedAt: { $lt: fiveMinutesAgo },
+        $expr: { $gte: ['$attempts', '$maxAttempts'] },
+      },
+      {
+        $set: {
+          status: 'dead_letter',
+          lockedBy: undefined,
+          lastError: 'Task exhausted maxAttempts while locked/stalled.',
+        },
+      }
+    );
+    if (exhaustedResult.modifiedCount > 0) {
+      logger.warn(`Moved ${exhaustedResult.modifiedCount} exhausted stale tasks to dead_letter.`);
     }
   } catch (err: any) {
     logger.debug(`Stale lock cleanup notice: ${err.message}`);
@@ -290,19 +313,33 @@ async function startBullMQWorkers(): Promise<boolean> {
         async (job) => {
           const taskId = job.data?.taskId;
           if (taskId) {
-            await BackgroundTask.findByIdAndUpdate(taskId, {
-              status: 'processing',
-              lockedAt: new Date(),
-              lockedBy: workerId,
-              $inc: { attempts: 1 },
-            }).catch(() => {});
+            const locked = await BackgroundTask.findOneAndUpdate(
+              { _id: taskId, status: { $nin: ['canceled', 'completed', 'dead_letter'] } },
+              {
+                status: 'processing',
+                lockedAt: new Date(),
+                lockedBy: workerId,
+                $inc: { attempts: 1 },
+              },
+              { new: true }
+            ).catch(() => null);
+            if (!locked) {
+              const existing = await BackgroundTask.findById(taskId).select('status').lean().catch(() => null);
+              if (existing && ['canceled', 'completed', 'dead_letter'].includes(existing.status)) {
+                logger.info(`[BullMQ:${queueName}] Skipping ${existing.status} task ${taskId}`);
+                return;
+              }
+            }
           }
           await executeQueueTask(queueName, job.data || {});
           if (taskId) {
-            await BackgroundTask.findByIdAndUpdate(taskId, {
-              status: 'completed',
-              completedAt: new Date(),
-            }).catch(() => {});
+            await BackgroundTask.findOneAndUpdate(
+              { _id: taskId, status: { $ne: 'canceled' } },
+              {
+                status: 'completed',
+                completedAt: new Date(),
+              }
+            ).catch(() => {});
           }
         },
         {
@@ -331,7 +368,7 @@ async function startBullMQWorkers(): Promise<boolean> {
 }
 
 async function main() {
-  logger.info(`Initializing AutoApply AI Dedicated Background Worker Engine (${workerId})...`);
+  logger.info(`Initializing Hirvanta AI Dedicated Background Worker Engine (${workerId})...`);
 
   await mongoose.connect(config.mongoUri, { serverSelectionTimeoutMS: 15000 });
   logger.info('Worker cluster connected to MongoDB database successfully.');
@@ -368,6 +405,7 @@ const shutdown = async () => {
   for (const w of bullWorkers) {
     await w.close().catch(() => {});
   }
+  await QueueService.getInstance().shutdown().catch(() => {});
   if (redisClient) {
     await redisClient.quit().catch(() => {});
   }

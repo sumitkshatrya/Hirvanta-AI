@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Mail, ShieldCheck, ExternalLink, RefreshCw, UserPlus } from 'lucide-react';
 import { api } from '../lib/api';
+import { sanitizeHttpUrl } from '../lib/url';
 
 export const RecruiterOutreachPage: React.FC = () => {
   const [contacts, setContacts] = useState<any[]>([]);
@@ -137,9 +138,9 @@ export const RecruiterOutreachPage: React.FC = () => {
                 </div>
 
                 <div className="flex items-center justify-between pt-3 border-t border-slate-800/80">
-                  {contact.publicProfileUrl ? (
+                  {sanitizeHttpUrl(contact.publicProfileUrl) ? (
                     <a
-                      href={contact.publicProfileUrl}
+                      href={sanitizeHttpUrl(contact.publicProfileUrl)}
                       target="_blank"
                       rel="noreferrer"
                       className="text-xs text-slate-400 hover:text-white flex items-center gap-1"

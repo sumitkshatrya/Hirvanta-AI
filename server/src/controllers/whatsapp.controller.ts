@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import crypto from 'crypto';
 import axios from 'axios';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { WhatsAppAccount } from '../models/WhatsAppAccount';
@@ -22,6 +23,17 @@ export class WhatsAppController {
       res.status(400).json({
         success: false,
         message: 'phoneNumberId, wabaId, businessPhoneNumber, and accessToken are all required.',
+      });
+      return;
+    }
+
+    if (
+      !/^[a-zA-Z0-9_-]{3,64}$/.test(String(phoneNumberId).trim()) ||
+      !/^[a-zA-Z0-9_-]{3,64}$/.test(String(wabaId).trim())
+    ) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid phoneNumberId or wabaId format.',
       });
       return;
     }
@@ -120,7 +132,7 @@ export class WhatsAppController {
     const result = await waService.sendTemplateMessage(req.userId!, {
       recipientPhone: targetPhone,
       templateName: templateName || 'hello_world',
-      parameters: [{ type: 'text', text: 'AutoApply AI live verification check' }],
+      parameters: [{ type: 'text', text: 'Hirvanta AI live verification check' }],
     });
 
     res.status(result.success ? 200 : 400).json({
@@ -146,6 +158,22 @@ export class WhatsAppController {
 
   // Meta Webhook Inbound Events
   public static async handleWebhook(req: Request, res: Response): Promise<void> {
+    const appSecret = process.env.WHATSAPP_APP_SECRET || '';
+    if (appSecret) {
+      const sigHeader = String(req.headers['x-hub-signature-256'] || '');
+      const rawBody =
+        (req as any).rawBody ||
+        (typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {}));
+      const expected =
+        'sha256=' + crypto.createHmac('sha256', appSecret).update(rawBody).digest('hex');
+      const sigBuf = Buffer.from(sigHeader);
+      const expBuf = Buffer.from(expected);
+      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+        res.status(401).json({ success: false, message: 'Invalid Meta webhook signature' });
+        return;
+      }
+    }
+
     await waService.handleIncomingWebhook(req.body);
     res.status(200).json({ status: 'ok' });
   }

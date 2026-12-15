@@ -1,5 +1,5 @@
 import React from 'react';
-import { ApplicationStatus } from '@autoapply/shared';
+import { ApplicationStatus } from '@hirvanta/shared';
 
 export const StatusPill: React.FC<{ status: ApplicationStatus | string }> = ({ status }) => {
   const styles: Record<string, string> = {

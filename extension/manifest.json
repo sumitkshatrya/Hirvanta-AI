@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "AutoApply AI – Career Copilot (MV3)",
+  "name": "Hirvanta AI – Career Copilot (MV3)",
   "version": "1.0.0",
   "description": "User-controlled candidate profile autofill, resume export attachment, and application status sync for permitted Greenhouse and Lever workflows.",
   "permissions": ["storage", "activeTab", "scripting"],
@@ -11,12 +11,16 @@
     "http://localhost:5000/*",
     "http://127.0.0.1:5000/*"
   ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
   "background": {
     "service_worker": "background.js"
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "AutoApply AI Copilot"
+    "default_title": "Hirvanta AI Copilot"
   },
   "content_scripts": [
     {

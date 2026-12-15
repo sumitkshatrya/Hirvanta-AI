@@ -6,7 +6,7 @@ import {
   IProject,
   ICandidatePreferences,
   IProfileCompleteness,
-} from '@autoapply/shared';
+} from '@hirvanta/shared';
 
 export interface ICertification {
   name: string;

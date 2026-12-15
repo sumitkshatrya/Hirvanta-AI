@@ -28,6 +28,7 @@ export const createApp = (): Application => {
   const allowedOrigins = [
     ...(config.corsOrigin || 'http://localhost:3000').split(','),
     ...(process.env.RENDER_EXTERNAL_URL ? [process.env.RENDER_EXTERNAL_URL] : []),
+    ...(process.env.CHROME_EXTENSION_ID ? [`chrome-extension://${process.env.CHROME_EXTENSION_ID}`] : []),
   ]
     .map((o) => o.trim().replace(/\/+$/, ''))
     .filter(Boolean);
@@ -43,7 +44,8 @@ export const createApp = (): Application => {
           if (
             allowedOrigins.includes('*') ||
             allowedOrigins.includes(normalizedOrigin) ||
-            /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalizedOrigin)
+            /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalizedOrigin) ||
+            normalizedOrigin.startsWith('chrome-extension://')
           ) {
             return callback(null, true);
           }
@@ -61,8 +63,15 @@ export const createApp = (): Application => {
     })
   );
 
-  // Request Parsers & NoSQL / Prototype Sanitization
-  app.use(express.json({ limit: '10mb' }));
+  // Request Parsers & NoSQL / Prototype Sanitization (preserve rawBody for webhook HMAC verification)
+  app.use(
+    express.json({
+      limit: '10mb',
+      verify: (req: any, _res, buf) => {
+        req.rawBody = buf.toString('utf8');
+      },
+    })
+  );
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
   app.use(sanitizeMiddleware);
 
@@ -83,7 +92,7 @@ export const createApp = (): Application => {
       version: '2.0.0',
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
-      service: 'AutoApply AI Backend API',
+      service: 'Hirvanta AI Backend API',
       environment: config.env,
       dependencies: {
         mongodb: dbState,

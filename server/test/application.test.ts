@@ -86,7 +86,7 @@ describe('AI Application Generation & Real Playwright Browser Submission Engine'
         education: mockProfile.education,
       }
     );
-    samplePdfPath = path.join(os.tmpdir(), `autoapply-test-resume-${Date.now()}.pdf`);
+    samplePdfPath = path.join(os.tmpdir(), `hirvanta-test-resume-${Date.now()}.pdf`);
     fs.writeFileSync(samplePdfPath, pdfBuf);
 
     server = http.createServer((req, res) => {

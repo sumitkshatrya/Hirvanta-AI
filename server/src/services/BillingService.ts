@@ -148,7 +148,11 @@ export class BillingService {
       AutomationSettings.findOne({ userId }).lean(),
       Application.countDocuments({
         userId,
-        createdAt: { $gte: startOfDay },
+        $or: [
+          { 'submissionResult.submittedAt': { $gte: startOfDay } },
+          { lastAttemptAt: { $gte: startOfDay } },
+          { createdAt: { $gte: startOfDay } },
+        ],
         status: { $in: ['applied', 'submitting', 'under_review', 'interview', 'offer', 'rejected'] },
       }),
       AgentExecutionState.find({
@@ -237,7 +241,7 @@ export class BillingService {
       {
         amount: plan.priceInrMonthly * 100,
         currency: 'INR',
-        receipt: `autoapply_${userId.slice(-6)}_${Date.now()}`,
+        receipt: `hirvanta_${userId.slice(-6)}_${Date.now()}`,
         notes: { userId, tier: targetTier },
       },
       {

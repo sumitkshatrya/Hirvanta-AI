@@ -1,5 +1,5 @@
 import { Schema, model, models, Model, Document } from 'mongoose';
-import { WorkplaceType, EmploymentType, ExperienceLevel } from '@autoapply/shared';
+import { WorkplaceType, EmploymentType, ExperienceLevel } from '@hirvanta/shared';
 
 export interface IJobSearchPreferenceDocument extends Document {
   userId: Schema.Types.ObjectId;

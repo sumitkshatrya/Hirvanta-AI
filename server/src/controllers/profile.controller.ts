@@ -8,6 +8,7 @@ import {
   ApprovedSnapshot,
   AuditLog,
   AutomationSettings,
+  BackgroundTask,
   CandidateFact,
   CandidateProfile,
   CareerMemory,
@@ -18,16 +19,20 @@ import {
   InterviewSession,
   Job,
   JobSearchPreference,
+  Membership,
   Notification,
+  Organization,
   OutreachMessage,
   RecruiterContact,
   Resume,
   ResumeVersion,
   SkillGapReport,
   Subscription,
+  UsageEvent,
   User,
   WhatsAppAccount,
 } from '../models';
+import { QueueService } from '../services/QueueService';
 import { CareerTwinService } from '../services/CareerTwinService';
 import { ResumeIntelligenceService } from '../services/ResumeIntelligenceService';
 import {
@@ -36,7 +41,7 @@ import {
   CandidateFactVerifySchema,
   CandidateProfileOnboardingSchema,
   CareerMemoryUpdateSchema,
-} from '@autoapply/shared';
+} from '@hirvanta/shared';
 
 const resumeService = new ResumeIntelligenceService();
 const careerTwinService = CareerTwinService.getInstance();
@@ -54,11 +59,11 @@ export class ProfileController {
         profile = await CandidateProfile.create({
           userId: req.userId,
           organizationId: req.organizationId,
-          fullName: snap.fullName || 'Candidate',
-          email: snap.email || '',
-          phone: snap.phone || '',
+          fullName: snap.fullName || req.user?.fullName || 'Candidate',
+          email: snap.email || req.user?.email || 'candidate@example.com',
+          phone: snap.phone || 'Not provided',
           country: snap.country || 'India',
-          currentLocation: snap.currentLocation || '',
+          currentLocation: snap.currentLocation || snap.country || 'India',
           headline: snap.headline || 'Software Professional',
           yearsOfExperience: snap.yearsOfExperience || 0,
           skills: snap.skills || [],
@@ -89,6 +94,9 @@ export class ProfileController {
 
     const payload = {
       ...req.body,
+      careerGoals: req.body.careerGoals !== undefined ? req.body.careerGoals : (existing?.careerGoals ?? ''),
+      certifications:
+        req.body.certifications !== undefined ? req.body.certifications : (existing?.certifications ?? []),
       preferences: req.body.preferences || existing?.preferences || {
         desiredJobTitles: ['Software Engineer'],
         desiredCountries: ['India', 'United States'],
@@ -110,10 +118,12 @@ export class ProfileController {
         userId: req.userId,
         organizationId: req.organizationId,
         ...validated,
+        phone: validated.phone || existing?.phone || 'Not provided',
+        currentLocation: validated.currentLocation || existing?.currentLocation || validated.country || 'India',
         completeness,
         isVerified: true,
       },
-      { upsert: true, new: true }
+      { upsert: true, new: true, runValidators: true }
     );
 
     await careerTwinService.syncFromProfileAndResume(
@@ -155,24 +165,26 @@ export class ProfileController {
       isPrimary: true,
     });
 
-    // Automatically synchronize and provision CandidateProfile so the user can immediately view and edit facts
+    // Automatically synchronize and provision CandidateProfile while preserving verified fields
     const existing = await CandidateProfile.findOne({ userId: req.userId });
     const profileDoc = await CandidateProfile.findOneAndUpdate(
       { userId: req.userId },
       {
         userId: req.userId,
         organizationId: req.organizationId,
-        fullName: analyzed.fullName,
-        email: analyzed.email,
-        phone: analyzed.phone,
-        country: analyzed.country,
-        currentLocation: analyzed.currentLocation,
-        headline: analyzed.headline,
-        yearsOfExperience: analyzed.yearsOfExperience,
-        skills: analyzed.skills,
-        education: analyzed.education,
-        workHistory: analyzed.workHistory,
-        projects: analyzed.projects,
+        fullName: analyzed.fullName || existing?.fullName || req.user?.fullName || 'Candidate',
+        email: analyzed.email || existing?.email || req.user?.email || 'candidate@example.com',
+        phone: analyzed.phone || existing?.phone || 'Not provided',
+        country: analyzed.country || existing?.country || 'India',
+        currentLocation: analyzed.currentLocation || existing?.currentLocation || analyzed.country || 'India',
+        headline: analyzed.headline || existing?.headline || 'Software Professional',
+        careerGoals: existing?.careerGoals,
+        yearsOfExperience: analyzed.yearsOfExperience ?? existing?.yearsOfExperience ?? 0,
+        skills: analyzed.skills?.length ? analyzed.skills : (existing?.skills || []),
+        education: analyzed.education?.length ? analyzed.education : (existing?.education || []),
+        workHistory: analyzed.workHistory?.length ? analyzed.workHistory : (existing?.workHistory || []),
+        projects: analyzed.projects?.length ? analyzed.projects : (existing?.projects || []),
+        certifications: existing?.certifications || [],
         preferences: existing?.preferences || {
           desiredJobTitles: [analyzed.headline || 'Software Engineer'],
           desiredCountries: [analyzed.country || 'India', 'United States'],
@@ -186,7 +198,7 @@ export class ProfileController {
         completeness: analyzed.completeness,
         isVerified: true,
       },
-      { upsert: true, new: true }
+      { upsert: true, new: true, runValidators: true }
     );
 
     await careerTwinService.syncFromProfileAndResume(
@@ -573,7 +585,7 @@ export class ProfileController {
     ]);
 
     res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Content-Disposition', `attachment; filename="autoapply-export-${uid}.json"`);
+    res.setHeader('Content-Disposition', `attachment; filename="hirvanta-export-${uid}.json"`);
     res.json({
       exportedAt: new Date().toISOString(),
       user,
@@ -615,6 +627,7 @@ export class ProfileController {
     }
 
     const uid = req.userId!;
+    await QueueService.getInstance().cancelUserPendingTasks(uid).catch(() => {});
     await Promise.all([
       CandidateProfile.deleteMany({ userId: uid }),
       CareerMemory.deleteMany({ userId: uid }),
@@ -637,6 +650,10 @@ export class ProfileController {
       OutreachMessage.deleteMany({ userId: uid }),
       RecruiterContact.deleteMany({ userId: uid }),
       Notification.deleteMany({ userId: uid }),
+      BackgroundTask.deleteMany({ userId: uid }).catch(() => {}),
+      UsageEvent.deleteMany({ userId: uid }).catch(() => {}),
+      Membership.deleteMany({ userId: uid }).catch(() => {}),
+      Organization.deleteMany({ ownerId: uid }).catch(() => {}),
     ]);
 
     await User.deleteOne({ _id: uid });

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CalendarCheck, Video, Clock, ExternalLink, Mail } from 'lucide-react';
 import { api } from '../lib/api';
+import { sanitizeHttpUrl } from '../lib/url';
 import { InterviewStudioPanel } from '../components/InterviewStudioPanel';
 
 export const InterviewTrackerPage: React.FC = () => {
@@ -71,10 +72,10 @@ export const InterviewTrackerPage: React.FC = () => {
                     </span>
                   </div>
 
-                  {details.meetingLink && (
+                  {sanitizeHttpUrl(details.meetingLink) && (
                     <div className="flex items-center gap-2 text-blue-400">
                       <Video className="w-3.5 h-3.5 shrink-0" />
-                      <a href={details.meetingLink} target="_blank" rel="noreferrer" className="underline truncate inline-flex items-center gap-1">
+                      <a href={sanitizeHttpUrl(details.meetingLink)} target="_blank" rel="noreferrer" className="underline truncate inline-flex items-center gap-1">
                         Join Conference Link <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>

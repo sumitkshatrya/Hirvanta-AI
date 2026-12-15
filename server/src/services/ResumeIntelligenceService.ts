@@ -10,7 +10,7 @@ import { Resume, IResumeDocument } from '../models/Resume';
 import { ResumeVersion, IResumeVersionDocument } from '../models/ResumeVersion';
 import { CandidateProfile, ICandidateProfileDocument } from '../models/CandidateProfile';
 import { logger } from '../utils/logger';
-import { ISkill, IWorkExperience, IEducation, IProject, IProfileCompleteness } from '@autoapply/shared';
+import { ISkill, IWorkExperience, IEducation, IProject, IProfileCompleteness } from '@hirvanta/shared';
 
 export interface ParsedProfileOutput {
   fullName: string;

@@ -127,15 +127,23 @@ export const OnboardingWizardPage: React.FC = () => {
     }
   };
 
+  const [launching, setLaunching] = useState(false);
+
   const handleCompleteOnboarding = async () => {
+    if (launching) return;
+    setLaunching(true);
     try {
       await api.post('/profile/onboarding', parsedProfile);
-      // Trigger initial discovery and matching in background
-      await api.post('/jobs/discover');
-      await api.post('/matching/evaluate');
+      // Trigger initial discovery and matching best-effort without blocking onboarding completion
+      await Promise.allSettled([
+        api.post('/jobs/discover'),
+        api.post('/matching/evaluate'),
+      ]);
       navigate('/');
     } catch (err: any) {
-      alert(`Error saving onboarding: ${err.message}`);
+      alert(`Error saving onboarding: ${err.response?.data?.message || err.message}`);
+    } finally {
+      setLaunching(false);
     }
   };
 
@@ -366,7 +374,7 @@ export const OnboardingWizardPage: React.FC = () => {
             <div className="max-w-md mx-auto space-y-2">
               <h2 className="text-xl font-bold text-white">Upload Your Resume (PDF / DOCX)</h2>
               <p className="text-xs text-slate-400">
-                AutoApply AI parses your contact details, exact address/location, work history, education, skills, and projects. You will review and edit every single detail in the next step before autonomous applications begin.
+                Hirvanta AI parses your contact details, exact address/location, work history, education, skills, and projects. You will review and edit every single detail in the next step before autonomous applications begin.
               </p>
             </div>
 
@@ -1166,13 +1174,17 @@ export const OnboardingWizardPage: React.FC = () => {
                     <label className="block text-slate-400 mb-1">Minimum Base Salary</label>
                     <input
                       type="number"
-                      value={parsedProfile.preferences?.minSalary || ''}
-                      onChange={(e) =>
+                      value={parsedProfile.preferences?.minSalary ?? ''}
+                      onChange={(e) => {
+                        const parsed = parseInt(e.target.value, 10);
                         setParsedProfile({
                           ...parsedProfile,
-                          preferences: { ...parsedProfile.preferences, minSalary: parseInt(e.target.value, 10) },
-                        })
-                      }
+                          preferences: {
+                            ...parsedProfile.preferences,
+                            minSalary: Number.isNaN(parsed) ? undefined : parsed,
+                          },
+                        });
+                      }}
                       placeholder="e.g. 130000"
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
                     />
@@ -1182,13 +1194,18 @@ export const OnboardingWizardPage: React.FC = () => {
                     <label className="block text-slate-400 mb-1">Notice Period (Days)</label>
                     <input
                       type="number"
-                      value={parsedProfile.preferences?.noticePeriodDays || 30}
-                      onChange={(e) =>
+                      min={0}
+                      value={parsedProfile.preferences?.noticePeriodDays ?? 30}
+                      onChange={(e) => {
+                        const parsed = parseInt(e.target.value, 10);
                         setParsedProfile({
                           ...parsedProfile,
-                          preferences: { ...parsedProfile.preferences, noticePeriodDays: parseInt(e.target.value, 10) },
-                        })
-                      }
+                          preferences: {
+                            ...parsedProfile.preferences,
+                            noticePeriodDays: Number.isNaN(parsed) ? 0 : Math.max(0, parsed),
+                          },
+                        });
+                      }}
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
                     />
                   </div>
@@ -1230,7 +1247,7 @@ export const OnboardingWizardPage: React.FC = () => {
             <div className="max-w-md mx-auto space-y-2">
               <h2 className="text-xl font-bold text-white">Autonomous Operation Ready!</h2>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Your verified candidate facts (including contact details, address, work history, education, and skills) are anchored. AutoApply AI is prepared to discover opportunities worldwide, generate company-specific applications, submit them through authorized adapters, and alert you on interview invitations.
+                Your verified candidate facts (including contact details, address, work history, education, and skills) are anchored. Hirvanta AI is prepared to discover opportunities worldwide, generate company-specific applications, submit them through authorized adapters, and alert you on interview invitations.
               </p>
             </div>
 
@@ -1264,9 +1281,10 @@ export const OnboardingWizardPage: React.FC = () => {
 
               <button
                 onClick={handleCompleteOnboarding}
-                className="btn btn-primary bg-blue-600 hover:bg-blue-700 text-white rounded-xl gap-2 text-xs font-bold px-8 h-11 shadow-lg shadow-blue-600/30"
+                disabled={launching}
+                className="btn btn-primary bg-blue-600 hover:bg-blue-700 text-white rounded-xl gap-2 text-xs font-bold px-8 h-11 shadow-lg shadow-blue-600/30 disabled:opacity-60"
               >
-                <span>Launch Autonomous Job Hunter</span>
+                <span>{launching ? 'Launching Hunter...' : 'Launch Autonomous Job Hunter'}</span>
                 <Sparkles className="w-4 h-4" />
               </button>
             </div>

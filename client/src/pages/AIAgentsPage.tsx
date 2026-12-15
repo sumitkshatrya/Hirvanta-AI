@@ -41,6 +41,9 @@ export const AIAgentsPage: React.FC = () => {
       qc.invalidateQueries({ queryKey: ['agents-executions'] });
       setStatusMsg('Execution approved and completed.');
     },
+    onError: (err: any) => {
+      setStatusMsg(err?.response?.data?.message || err.message || 'Approval execution failed.');
+    },
   });
 
   const agents: any[] = registryRes?.agents || [];

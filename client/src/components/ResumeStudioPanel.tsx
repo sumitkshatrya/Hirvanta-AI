@@ -24,6 +24,8 @@ export const ResumeStudioPanel: React.FC = () => {
     queryFn: async () => (await api.get('/profile/documents/history')).data,
   });
 
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const analyzeMutation = useMutation({
     mutationFn: async () =>
       (
@@ -37,8 +39,12 @@ export const ResumeStudioPanel: React.FC = () => {
         })
       ).data,
     onSuccess: (res) => {
+      setErrorMsg(null);
       setAnalysisResult(res.analysis);
       qc.invalidateQueries({ queryKey: ['document-history'] });
+    },
+    onError: (err: any) => {
+      setErrorMsg(err?.response?.data?.message || err.message || 'ATS analysis failed.');
     },
   });
 
@@ -55,9 +61,13 @@ export const ResumeStudioPanel: React.FC = () => {
         })
       ).data,
     onSuccess: (res) => {
+      setErrorMsg(null);
       setTailorGuard(res.hallucinationGuard);
       qc.invalidateQueries({ queryKey: ['resume-versions'] });
       qc.invalidateQueries({ queryKey: ['document-history'] });
+    },
+    onError: (err: any) => {
+      setErrorMsg(err?.response?.data?.message || err.message || 'Resume tailoring failed.');
     },
   });
 
@@ -68,23 +78,34 @@ export const ResumeStudioPanel: React.FC = () => {
           params: { baseId: baseVersionId, targetId: targetVersionId },
         })
       ).data,
-    onSuccess: (res) => setComparison(res.comparison),
+    onSuccess: (res) => {
+      setErrorMsg(null);
+      setComparison(res.comparison);
+    },
+    onError: (err: any) => {
+      setErrorMsg(err?.response?.data?.message || err.message || 'Version comparison failed.');
+    },
   });
 
   const handleDownload = async (versionId: string, format: 'pdf' | 'docx') => {
-    const response = await api.get(`/profile/resume-versions/${versionId}/export`, {
-      params: { format },
-      responseType: 'blob',
-    });
-    const url = window.URL.createObjectURL(new Blob([response.data]));
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `tailored-resume-${versionId}.${format}`);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.URL.revokeObjectURL(url);
-    qc.invalidateQueries({ queryKey: ['document-history'] });
+    setErrorMsg(null);
+    try {
+      const response = await api.get(`/profile/resume-versions/${versionId}/export`, {
+        params: { format },
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `tailored-resume-${versionId}.${format}`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      qc.invalidateQueries({ queryKey: ['document-history'] });
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || err.message || 'Resume export download failed.');
+    }
   };
 
   const versions: any[] = versionsRes?.versions || [];
@@ -100,6 +121,12 @@ export const ResumeStudioPanel: React.FC = () => {
           Analyze ATS keyword coverage, detect missing skills, generate fact-grounded job resumes, compare versions, and export PDF/DOCX.
         </p>
       </div>
+
+      {errorMsg && (
+        <div className="alert alert-error text-xs py-2 px-3 rounded-lg">
+          <span>{errorMsg}</span>
+        </div>
+      )}
 
       {/* ATS Analyzer & Tailoring Inputs */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

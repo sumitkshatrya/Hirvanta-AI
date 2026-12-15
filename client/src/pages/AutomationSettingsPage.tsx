@@ -344,12 +344,16 @@ export const AutomationSettingsPage: React.FC = () => {
                   min="0"
                   max="23"
                   value={settings.workingHours?.startHour ?? 8}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const parsed = parseInt(e.target.value, 10);
                     setSettings({
                       ...settings,
-                      workingHours: { ...(settings.workingHours || {}), startHour: parseInt(e.target.value, 10) || 0 },
-                    })
-                  }
+                      workingHours: {
+                        ...(settings.workingHours || {}),
+                        startHour: Number.isNaN(parsed) ? 0 : Math.min(23, Math.max(0, parsed)),
+                      },
+                    });
+                  }}
                   className="w-full h-8 px-2 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
                 />
               </div>
@@ -360,12 +364,16 @@ export const AutomationSettingsPage: React.FC = () => {
                   min="0"
                   max="23"
                   value={settings.workingHours?.endHour ?? 22}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const parsed = parseInt(e.target.value, 10);
                     setSettings({
                       ...settings,
-                      workingHours: { ...(settings.workingHours || {}), endHour: parseInt(e.target.value, 10) || 23 },
-                    })
-                  }
+                      workingHours: {
+                        ...(settings.workingHours || {}),
+                        endHour: Number.isNaN(parsed) ? 23 : Math.min(23, Math.max(0, parsed)),
+                      },
+                    });
+                  }}
                   className="w-full h-8 px-2 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
                 />
               </div>

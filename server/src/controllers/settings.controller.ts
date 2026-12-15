@@ -6,9 +6,11 @@ import { EmailAccount } from '../models/EmailAccount';
 import { WhatsAppAccount } from '../models/WhatsAppAccount';
 import { ConnectorConfiguration } from '../models/ConnectorConfiguration';
 import { Job } from '../models/Job';
+import { User } from '../models/User';
 import { QueueService } from '../services/QueueService';
+import { PLAN_CATALOG } from '../services/BillingService';
 import { config } from '../config';
-import { AutomationSettingsSchema } from '@autoapply/shared';
+import { AutomationSettingsSchema } from '@hirvanta/shared';
 
 interface ConnectorDefinition {
   id: string;
@@ -155,12 +157,24 @@ export class SettingsController {
   public static async updateSettings(req: AuthenticatedRequest, res: Response): Promise<void> {
     const validated = AutomationSettingsSchema.parse(req.body);
 
+    const user = await User.findById(req.userId).select('subscriptionTier').lean().catch(() => null);
+    const tierKey = (user?.subscriptionTier || 'free') as keyof typeof PLAN_CATALOG;
+    const plan = PLAN_CATALOG[tierKey] || PLAN_CATALOG.free;
+
+    const clamped = {
+      ...validated,
+      dailyApplicationLimit: Math.min(validated.dailyApplicationLimit, plan.limits.maxDailyApplications),
+      dailyEmailOutreachLimit: Math.min(validated.dailyEmailOutreachLimit, plan.limits.maxDailyEmailOutreach),
+      dailyWhatsAppLimit: Math.min(validated.dailyWhatsAppLimit, plan.limits.maxDailyWhatsApp),
+      enabled: plan.limits.allowAutonomousSubmission ? validated.enabled : false,
+    };
+
     const settings = await AutomationSettings.findOneAndUpdate(
       { userId: req.userId },
       {
         userId: req.userId,
         organizationId: req.organizationId,
-        ...validated,
+        ...clamped,
       },
       { upsert: true, new: true }
     );
@@ -318,7 +332,7 @@ export class SettingsController {
           const response = await axios.get(conn.publicEndpoint!, {
             timeout: 8000,
             validateStatus: () => true,
-            headers: { 'User-Agent': 'AutoApplyAI-HealthCheck/2.0' },
+            headers: { 'User-Agent': 'HirvantaAI-HealthCheck/2.0' },
           });
           const reachable = response.status >= 200 && response.status < 400;
           await ConnectorConfiguration.findOneAndUpdate(

@@ -1,5 +1,5 @@
 import { Schema, model, models, Model, Document } from 'mongoose';
-import { IScoringWeights, WorkplaceType, JobSource, IWorkingHoursConfig } from '@autoapply/shared';
+import { IScoringWeights, WorkplaceType, JobSource, IWorkingHoursConfig } from '@hirvanta/shared';
 
 export interface IAutomationSettingsDocument extends Document {
   userId: Schema.Types.ObjectId;

@@ -6,7 +6,7 @@ import { JobMatch } from '../models/JobMatch';
 import { Application } from '../models/Application';
 import { OutreachMessage } from '../models/OutreachMessage';
 import { Notification } from '../models/Notification';
-import { IDashboardMetrics } from '@autoapply/shared';
+import { IDashboardMetrics } from '@hirvanta/shared';
 
 export class AnalyticsController {
   public static async getMetrics(req: AuthenticatedRequest, res: Response): Promise<void> {

@@ -15,8 +15,10 @@ import { SchedulerState } from '../models/SchedulerState';
 import { EmailNotificationService } from './EmailNotificationService';
 import { WhatsAppBusinessService } from './WhatsAppBusinessService';
 import { QueueService } from './QueueService';
+import { PLAN_CATALOG } from './BillingService';
+import { User } from '../models/User';
 import { logger } from '../utils/logger';
-import { QUEUE_NAMES, SubmissionMethod } from '@autoapply/shared';
+import { QUEUE_NAMES, SubmissionMethod } from '@hirvanta/shared';
 
 export interface AutopilotStats {
   isRunning: boolean;
@@ -41,6 +43,7 @@ export class AutonomousHunterService {
 
   private isRunning: boolean = false;
   private isCycleInProgress: boolean = false;
+  private activeUserCycles: Set<string> = new Set();
   private timer: NodeJS.Timeout | null = null;
   private intervalMs: number = 10 * 60 * 1000;
   private stats: AutopilotStats = {
@@ -261,20 +264,25 @@ export class AutonomousHunterService {
     applied: number;
     manualHandoffs: number;
   }> {
-    if (this.isCycleInProgress && !targetUserId) {
-      logger.info('[AUTOPILOT] Cycle already in progress locally, skipping overlapping execution.');
-      return { discovered: 0, verified: 0, evaluated: 0, matched: 0, applied: 0, manualHandoffs: 0 };
-    }
-
-    if (!targetUserId) {
+    if (targetUserId) {
+      if (this.activeUserCycles.has(targetUserId)) {
+        logger.info(`[AUTOPILOT] User cycle already in progress for ${targetUserId}, skipping.`);
+        return { discovered: 0, verified: 0, evaluated: 0, matched: 0, applied: 0, manualHandoffs: 0 };
+      }
+      this.activeUserCycles.add(targetUserId);
+    } else {
+      if (this.isCycleInProgress) {
+        logger.info('[AUTOPILOT] Cycle already in progress locally, skipping overlapping execution.');
+        return { discovered: 0, verified: 0, evaluated: 0, matched: 0, applied: 0, manualHandoffs: 0 };
+      }
       const leaseAcquired = await this.acquireGlobalLease();
       if (!leaseAcquired) {
         logger.info('[AUTOPILOT] Another worker/instance holds the distributed autopilot lease; skipping.');
         return { discovered: 0, verified: 0, evaluated: 0, matched: 0, applied: 0, manualHandoffs: 0 };
       }
+      this.isCycleInProgress = true;
     }
 
-    this.isCycleInProgress = true;
     this.stats.lastRunAt = new Date();
     this.stats.totalCyclesExecuted += 1;
     this.stats.lastError = null;
@@ -353,14 +361,29 @@ export class AutonomousHunterService {
             });
           }
 
-          // Respect global daily application limit
+          // Enforce subscription plan entitlements & daily limits
+          const userDoc =
+            mongoose.connection.readyState === 1
+              ? await User.findById(profile.userId).select('subscriptionTier').lean().catch(() => null)
+              : null;
+          const tierKey = (userDoc?.subscriptionTier || 'free') as keyof typeof PLAN_CATALOG;
+          const plan = PLAN_CATALOG[tierKey] || PLAN_CATALOG.free;
+
+          // Respect global daily application limit (count applications submitted/attempted today)
           const todayAppliedCount = await Application.countDocuments({
             userId: profile.userId,
             status: { $in: ['applied', 'submitting', 'under_review', 'interview', 'offer', 'rejected'] },
-            createdAt: { $gte: startOfDay },
+            $or: [
+              { 'submissionResult.submittedAt': { $gte: startOfDay } },
+              { lastAttemptAt: { $gte: startOfDay } },
+              { createdAt: { $gte: startOfDay } },
+            ],
           });
 
-          const dailyLimit = settings.dailyApplicationLimit || 25;
+          const dailyLimit = Math.min(
+            settings.dailyApplicationLimit || 25,
+            plan.limits.maxDailyApplications
+          );
           if (todayAppliedCount >= dailyLimit) {
             logger.info(`[AUTOPILOT] Daily limit (${dailyLimit}) reached for ${profile.fullName}.`);
             continue;
@@ -396,15 +419,19 @@ export class AutonomousHunterService {
             if (matchResult.eligibility && matchResult.matchScore >= threshold) {
               matchedCount++;
 
-              // Only auto-submit if enabled AND requireApprovalBeforeSubmit is false
-              if (settings.enabled && !settings.requireApprovalBeforeSubmit) {
-                this.stats.currentTask = `Applying to ${job.title} at ${job.company}`;
+              let submissionMethod: SubmissionMethod = 'playwright_browser';
+              if (job.source === 'greenhouse') submissionMethod = 'greenhouse_api';
+              else if (job.source === 'lever') submissionMethod = 'lever_api';
+              else if (job.source === 'ashby') submissionMethod = 'ashby_api';
+              else if (job.source === 'workable') submissionMethod = 'workable_api';
 
-                let submissionMethod: SubmissionMethod = 'playwright_browser';
-                if (job.source === 'greenhouse') submissionMethod = 'greenhouse_api';
-                else if (job.source === 'lever') submissionMethod = 'lever_api';
-                else if (job.source === 'ashby') submissionMethod = 'ashby_api';
-                else if (job.source === 'workable') submissionMethod = 'workable_api';
+              // Only auto-submit if enabled, plan permits autonomous submission, AND requireApprovalBeforeSubmit is false
+              if (
+                settings.enabled &&
+                plan.limits.allowAutonomousSubmission &&
+                !settings.requireApprovalBeforeSubmit
+              ) {
+                this.stats.currentTask = `Applying to ${job.title} at ${job.company}`;
 
                 const app = await this.generationService.generateApplicationPackage(
                   profile,
@@ -514,7 +541,7 @@ export class AutonomousHunterService {
                 await this.generationService.generateApplicationPackage(
                   profile,
                   job,
-                  'playwright_browser',
+                  submissionMethod,
                   { approved: false }
                 );
               }
@@ -532,10 +559,12 @@ export class AutonomousHunterService {
       logger.error(`Error during autonomous hunting cycle execution: ${cycleErr.message}`);
       this.stats.lastError = cycleErr.message;
     } finally {
-      this.isCycleInProgress = false;
-      this.stats.currentTask = null;
-      this.stats.nextRunAt = this.isRunning ? new Date(Date.now() + this.intervalMs) : null;
-      if (!targetUserId) {
+      if (targetUserId) {
+        this.activeUserCycles.delete(targetUserId);
+      } else {
+        this.isCycleInProgress = false;
+        this.stats.currentTask = null;
+        this.stats.nextRunAt = this.isRunning ? new Date(Date.now() + this.intervalMs) : null;
         await this.releaseGlobalLease(this.stats.lastError);
       }
     }

@@ -3,6 +3,7 @@ import { Send, Eye, RefreshCw, CheckCircle2, AlertTriangle, ExternalLink } from 
 import { StatusPill } from '../components/StatusPill';
 import { ApplicationReviewModal } from '../components/ApplicationReviewModal';
 import { api } from '../lib/api';
+import { sanitizeHttpUrl } from '../lib/url';
 
 export const ApplicationsPage: React.FC = () => {
   const [applications, setApplications] = useState<any[]>([]);
@@ -187,9 +188,9 @@ export const ApplicationsPage: React.FC = () => {
                     <p className="text-amber-200/80 text-[11px] mt-0.5">
                       {selectedApp.handoffReason || selectedApp.failureReason}
                     </p>
-                    {selectedApp.jobId?.applicationUrl && (
+                    {sanitizeHttpUrl(selectedApp.jobId?.applicationUrl) && (
                       <a
-                        href={selectedApp.jobId.applicationUrl}
+                        href={sanitizeHttpUrl(selectedApp.jobId.applicationUrl)}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 text-blue-400 underline mt-1.5"

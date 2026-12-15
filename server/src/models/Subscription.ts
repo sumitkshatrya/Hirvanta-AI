@@ -1,5 +1,5 @@
 import { Schema, model, models, Model, Document } from 'mongoose';
-import { SubscriptionTier } from '@autoapply/shared';
+import { SubscriptionTier } from '@hirvanta/shared';
 
 export interface ISubscriptionDocument extends Document {
   userId: Schema.Types.ObjectId;

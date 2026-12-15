@@ -15,6 +15,7 @@ import {
   Bookmark,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { sanitizeHttpUrl } from '../lib/url';
 import { ApplicationReviewModal } from '../components/ApplicationReviewModal';
 
 export const DiscoverJobsPage: React.FC = () => {
@@ -485,14 +486,16 @@ export const DiscoverJobsPage: React.FC = () => {
                     <Eye className="w-3 h-3" />
                     <span>Details</span>
                   </button>
-                  <a
-                    href={job.applicationUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="h-8 px-2.5 rounded-lg text-slate-400 hover:text-white text-[11px] inline-flex items-center gap-1"
-                  >
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
+                  {sanitizeHttpUrl(job.applicationUrl) && (
+                    <a
+                      href={sanitizeHttpUrl(job.applicationUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="h-8 px-2.5 rounded-lg text-slate-400 hover:text-white text-[11px] inline-flex items-center gap-1"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
                   <button
                     onClick={() => handlePrepareReview(job)}
                     disabled={applyingJobId === job._id}

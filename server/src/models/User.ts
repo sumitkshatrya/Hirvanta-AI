@@ -1,5 +1,5 @@
 import { Schema, model, models, Model, Document } from 'mongoose';
-import { UserRole, SubscriptionTier } from '@autoapply/shared';
+import { UserRole, SubscriptionTier } from '@hirvanta/shared';
 
 export interface IUserDocument extends Document {
   fullName: string;

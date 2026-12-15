@@ -1,7 +1,7 @@
-# AutoApply AI - System Architecture
+# Hirvanta AI - System Architecture
 
 ## Overview
-**AutoApply AI** is an autonomous SaaS platform engineered to eliminate repetitive job hunting tasks through authorized connectors, factual AI agents, distributed BullMQ queues, and multi-tenant isolation.
+**Hirvanta AI** (*Your Career. Autonomously.*) is an autonomous SaaS platform engineered to eliminate repetitive job hunting tasks through authorized connectors, factual AI agents, distributed BullMQ queues, and multi-tenant isolation.
 
 ---
 
