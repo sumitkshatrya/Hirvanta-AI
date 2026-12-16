@@ -52,6 +52,19 @@ html:not(.dark) .surface-panel {
 html:not(.dark) .surface-subpanel {
   background-color: #f1f5f9 !important;
   border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+html:not(.dark) .surface-panel .text-slate-200:not([class*="bg-"]),
+html:not(.dark) .surface-panel .text-slate-300:not([class*="bg-"]),
+html:not(.dark) .surface-subpanel .text-slate-200:not([class*="bg-"]),
+html:not(.dark) .surface-subpanel .text-slate-300:not([class*="bg-"]) {
+  color: #1e293b;
+}
+
+html:not(.dark) .surface-panel .text-white:not([class*="bg-blue-"]):not([class*="bg-emerald-"]):not([class*="bg-amber-"]):not([class*="bg-rose-"]):not([class*="bg-indigo-"]):not([class*="bg-violet-"]):not([class*="bg-red-"]),
+html:not(.dark) .surface-subpanel .text-white:not([class*="bg-blue-"]):not([class*="bg-emerald-"]):not([class*="bg-amber-"]):not([class*="bg-rose-"]):not([class*="bg-indigo-"]):not([class*="bg-violet-"]):not([class*="bg-red-"]) {
+  color: #0f172a;
 }
 
 html:not(.dark) .text-adaptive {

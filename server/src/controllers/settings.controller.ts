@@ -8,7 +8,7 @@ import { ConnectorConfiguration } from '../models/ConnectorConfiguration';
 import { Job } from '../models/Job';
 import { User } from '../models/User';
 import { QueueService } from '../services/QueueService';
-import { PLAN_CATALOG } from '../services/BillingService';
+import { resolvePlanForTier } from '../services/BillingService';
 import { config } from '../config';
 import { AutomationSettingsSchema } from '@hirvanta/shared';
 
@@ -158,8 +158,7 @@ export class SettingsController {
     const validated = AutomationSettingsSchema.parse(req.body);
 
     const user = await User.findById(req.userId).select('subscriptionTier').lean().catch(() => null);
-    const tierKey = (user?.subscriptionTier || 'free') as keyof typeof PLAN_CATALOG;
-    const plan = PLAN_CATALOG[tierKey] || PLAN_CATALOG.free;
+    const plan = resolvePlanForTier(user?.subscriptionTier);
 
     const clamped = {
       ...validated,

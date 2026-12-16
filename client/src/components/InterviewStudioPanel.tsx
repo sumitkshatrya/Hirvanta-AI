@@ -162,7 +162,9 @@ export const InterviewStudioPanel: React.FC = () => {
                   <div className="text-sm font-medium text-slate-100">
                     Q{idx + 1}. {q.question}
                   </div>
-                  <span className="badge badge-ghost badge-xs">{q.focusArea}</span>
+                  <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-mono uppercase shrink-0">
+                    {q.focusArea}
+                  </span>
                 </div>
 
                 {q.userAnswer ? (

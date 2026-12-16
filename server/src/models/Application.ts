@@ -45,6 +45,25 @@ export interface IApplicationDocument extends Document {
     emailMessageId?: string;
     detectedAt?: Date;
   };
+  offerDetails?: {
+    companyName?: string;
+    recruiterEmail?: string;
+    emailSubject?: string;
+    summary?: string;
+    compensation?: string;
+    nextSteps?: string;
+    emailMessageId?: string;
+    receivedAt?: Date;
+  };
+  rejectionDetails?: {
+    companyName?: string;
+    recruiterEmail?: string;
+    emailSubject?: string;
+    reason?: string;
+    feedback?: string;
+    emailMessageId?: string;
+    receivedAt?: Date;
+  };
   executionLogs: IExecutionLogEntry[];
   isFactuallyVerified: boolean;
   notes?: string;
@@ -142,6 +161,25 @@ const ApplicationSchema = new Schema<IApplicationDocument>(
       recruiterEmail: { type: String },
       emailMessageId: { type: String },
       detectedAt: { type: Date },
+    },
+    offerDetails: {
+      companyName: { type: String },
+      recruiterEmail: { type: String },
+      emailSubject: { type: String },
+      summary: { type: String },
+      compensation: { type: String },
+      nextSteps: { type: String },
+      emailMessageId: { type: String },
+      receivedAt: { type: Date },
+    },
+    rejectionDetails: {
+      companyName: { type: String },
+      recruiterEmail: { type: String },
+      emailSubject: { type: String },
+      reason: { type: String },
+      feedback: { type: String },
+      emailMessageId: { type: String },
+      receivedAt: { type: Date },
     },
     executionLogs: [ExecutionLogSchema],
     isFactuallyVerified: { type: Boolean, default: true },

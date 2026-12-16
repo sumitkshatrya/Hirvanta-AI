@@ -107,7 +107,13 @@ export class AuthController {
     );
 
     await logAuditEvent(
-      { userId: user._id.toString(), ip: req.ip, headers: req.headers } as any,
+      {
+        userId: user._id.toString(),
+        organizationId: user.organizationId?.toString(),
+        ip: req.ip,
+        socket: req.socket,
+        headers: req.headers,
+      } as any,
       'USER_LOGIN',
       'User',
       user._id.toString()

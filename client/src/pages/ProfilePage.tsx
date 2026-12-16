@@ -77,6 +77,10 @@ export const ProfilePage: React.FC = () => {
 
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (!profile?.fullName?.trim() || !profile?.email?.trim()) {
+      alert('Full Legal Name and a valid Email Address are required.');
+      return;
+    }
     setSaving(true);
     setSavedSuccess(false);
     try {
@@ -126,19 +130,26 @@ export const ProfilePage: React.FC = () => {
 
   const addAchievementBullet = (jobIndex: number) => {
     const updated = [...profile.workHistory];
-    updated[jobIndex].achievements = [...(updated[jobIndex].achievements || []), ''];
+    updated[jobIndex] = {
+      ...updated[jobIndex],
+      achievements: [...(updated[jobIndex].achievements || []), ''],
+    };
     setProfile({ ...profile, workHistory: updated });
   };
 
   const updateAchievementBullet = (jobIndex: number, bulletIndex: number, value: string) => {
     const updated = [...profile.workHistory];
-    updated[jobIndex].achievements[bulletIndex] = value;
+    const nextAchievements = [...(updated[jobIndex].achievements || [])];
+    nextAchievements[bulletIndex] = value;
+    updated[jobIndex] = { ...updated[jobIndex], achievements: nextAchievements };
     setProfile({ ...profile, workHistory: updated });
   };
 
   const removeAchievementBullet = (jobIndex: number, bulletIndex: number) => {
     const updated = [...profile.workHistory];
-    updated[jobIndex].achievements.splice(bulletIndex, 1);
+    const nextAchievements = [...(updated[jobIndex].achievements || [])];
+    nextAchievements.splice(bulletIndex, 1);
+    updated[jobIndex] = { ...updated[jobIndex], achievements: nextAchievements };
     setProfile({ ...profile, workHistory: updated });
   };
 
@@ -242,7 +253,7 @@ export const ProfilePage: React.FC = () => {
   };
 
   const removeDesiredTitle = (index: number) => {
-    const updated = [...profile.preferences.desiredJobTitles];
+    const updated = [...(profile.preferences?.desiredJobTitles || [])];
     updated.splice(index, 1);
     setProfile({
       ...profile,
@@ -264,7 +275,7 @@ export const ProfilePage: React.FC = () => {
   };
 
   const removeDesiredCountry = (index: number) => {
-    const updated = [...profile.preferences.desiredCountries];
+    const updated = [...(profile.preferences?.desiredCountries || [])];
     updated.splice(index, 1);
     setProfile({
       ...profile,
@@ -487,9 +498,15 @@ export const ProfilePage: React.FC = () => {
               <label className="block text-slate-400 mb-1 font-medium">Years of Experience</label>
               <input
                 type="number"
+                min={0}
+                max={50}
+                step="0.5"
                 required
                 value={profile.yearsOfExperience}
-                onChange={(e) => setProfile({ ...profile, yearsOfExperience: parseInt(e.target.value, 10) || 0 })}
+                onChange={(e) => {
+                  const parsed = parseFloat(e.target.value);
+                  setProfile({ ...profile, yearsOfExperience: Number.isNaN(parsed) ? 0 : Math.max(0, parsed) });
+                }}
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
               />
             </div>

@@ -104,7 +104,17 @@ export const ResumeStudioPanel: React.FC = () => {
       window.URL.revokeObjectURL(url);
       qc.invalidateQueries({ queryKey: ['document-history'] });
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || err.message || 'Resume export download failed.');
+      let msg = err?.response?.data?.message || err.message || 'Resume export download failed.';
+      if (err?.response?.data instanceof Blob) {
+        try {
+          const text = await err.response.data.text();
+          const parsed = JSON.parse(text);
+          if (parsed?.message) msg = parsed.message;
+        } catch {
+          // Keep fallback msg
+        }
+      }
+      setErrorMsg(msg);
     }
   };
 

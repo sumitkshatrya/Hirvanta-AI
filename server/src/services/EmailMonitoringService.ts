@@ -312,6 +312,7 @@ Return JSON:
       });
 
       if (matchedApp) {
+        const companyName = (matchedApp as any).jobId?.company || '';
         const statusRank: Record<string, number> = {
           applied: 1,
           under_review: 2,
@@ -331,11 +332,31 @@ Return JSON:
             emailMessageId,
             detectedAt: new Date(),
           };
+        } else if (analysis.isOffer || analysis.suggestedApplicationStatus === 'offer') {
+          matchedApp.offerDetails = {
+            companyName,
+            recruiterEmail: senderEmail,
+            emailSubject: subject,
+            summary: body.trim().slice(0, 1200) || analysis.extractedDetails?.notes,
+            nextSteps: analysis.extractedDetails?.nextSteps || 'Review formal offer letter details.',
+            emailMessageId,
+            receivedAt: new Date(),
+          };
+        } else if (analysis.classification === 'rejection' || analysis.suggestedApplicationStatus === 'rejected') {
+          matchedApp.rejectionDetails = {
+            companyName,
+            recruiterEmail: senderEmail,
+            emailSubject: subject,
+            reason: analysis.extractedDetails?.notes || 'Employer decided not to move forward at this stage.',
+            feedback: body.trim().slice(0, 1200),
+            emailMessageId,
+            receivedAt: new Date(),
+          };
         }
         matchedApp.timeline.push({
           status: matchedApp.status,
           changedAt: new Date(),
-          notes: `Updated from recruiter email (${senderEmail}): ${analysis.classification}`,
+          notes: `Updated from recruiter email (${senderEmail}): ${analysis.classification} — ${subject.slice(0, 120)}`,
         });
         await matchedApp.save();
         updatedApplication = true;
@@ -362,7 +383,14 @@ Return JSON:
           ? `${senderEmail}: ${analysis.extractedDetails.nextSteps || 'Interview invitation received.'}`
           : `Received message from ${senderEmail} (${analysis.classification}).`,
       type: notifType,
-      link: analysis.classification === 'interview_invitation' ? '/interviews' : '/email',
+      link:
+        analysis.classification === 'interview_invitation'
+          ? '/interviews'
+          : analysis.isOffer
+          ? '/offers'
+          : analysis.classification === 'rejection'
+          ? '/rejections'
+          : '/email',
       metadata: {
         sender: senderEmail,
         subject,

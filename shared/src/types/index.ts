@@ -155,6 +155,7 @@ export interface INormalizedJob {
   applicationMethod?: SubmissionMethod | 'external_redirect';
   companyLinkedinUrl?: string;
   companyWebsite?: string;
+  companyCareerPageUrl?: string;
   companyPhone?: string;
   contactPhone?: string;
   contactEmail?: string;
@@ -273,10 +274,33 @@ export interface IApplicationPackage {
   failureReason?: string;
   handoffReason?: string;
   handoffInstructions?: string;
+  offerDetails?: IOfferDetails;
+  rejectionDetails?: IRejectionDetails;
   executionLogs?: IExecutionLogEntry[];
   isFactuallyVerified: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface IOfferDetails {
+  companyName?: string;
+  recruiterEmail?: string;
+  emailSubject?: string;
+  summary?: string;
+  compensation?: string;
+  nextSteps?: string;
+  emailMessageId?: string;
+  receivedAt?: string;
+}
+
+export interface IRejectionDetails {
+  companyName?: string;
+  recruiterEmail?: string;
+  emailSubject?: string;
+  reason?: string;
+  feedback?: string;
+  emailMessageId?: string;
+  receivedAt?: string;
 }
 
 export type RecruiterVerificationStatus = 'verified' | 'unverified' | 'risky';

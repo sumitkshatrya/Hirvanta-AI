@@ -193,6 +193,13 @@ export async function executeQueueTask(queueName: string, data: Record<string, a
       break;
     }
 
+    case QUEUE_NAMES.RESUME_PROCESSING: {
+      if (data?.rawText) {
+        await orchestrator.runResumeIntelligenceAgent(data.rawText, data?.userId);
+      }
+      break;
+    }
+
     default:
       logger.warn(`Unhandled queue task type: ${queueName}`);
       break;
@@ -305,6 +312,10 @@ async function startBullMQWorkers(): Promise<boolean> {
       retryStrategy: (times) => (times > 3 ? null : Math.min(times * 500, 2000)),
     });
 
+    redisClient.on('error', (err) => {
+      logger.warn(`BullMQ Redis client error: ${err.message}`);
+    });
+
     await redisClient.connect();
 
     for (const queueName of Object.values(QUEUE_NAMES)) {
@@ -356,6 +367,10 @@ async function startBullMQWorkers(): Promise<boolean> {
         }
       });
 
+      worker.on('error', (err) => {
+        logger.error(`[BullMQ:${queueName}] Worker error: ${err.message}`);
+      });
+
       bullWorkers.push(worker);
     }
 
@@ -372,6 +387,7 @@ async function main() {
 
   await mongoose.connect(config.mongoUri, { serverSelectionTimeoutMS: 15000 });
   logger.info('Worker cluster connected to MongoDB database successfully.');
+  await QueueService.getInstance().waitUntilReady();
 
   const redisActive = await startBullMQWorkers();
   const staleInterval = setInterval(releaseStaleTasks, 60000);

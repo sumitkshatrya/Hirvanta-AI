@@ -15,6 +15,8 @@ import { RecruiterOutreachPage } from './pages/RecruiterOutreachPage';
 import { EmailCenterPage } from './pages/EmailCenterPage';
 import { WhatsAppCenterPage } from './pages/WhatsAppCenterPage';
 import { InterviewTrackerPage } from './pages/InterviewTrackerPage';
+import { OffersPage } from './pages/OffersPage';
+import { RejectionsPage } from './pages/RejectionsPage';
 import { CareerGrowthPage } from './pages/CareerGrowthPage';
 import { AIAgentsPage } from './pages/AIAgentsPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
@@ -60,6 +62,10 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         return { title: 'WhatsApp Center', subtitle: 'Verified Meta WhatsApp Business Cloud API alerts' };
       case '/interviews':
         return { title: 'Interview Tracker', subtitle: 'Extracted interview schedules, meeting links, and stages' };
+      case '/offers':
+        return { title: 'Offers Received', subtitle: 'Final employer offers, compensation details, and next steps' };
+      case '/rejections':
+        return { title: 'Rejections & Employer Updates', subtitle: 'Employer rejection updates, reasons, and application history' };
       case '/career-growth':
         return { title: 'Career Growth & Skill Intelligence', subtitle: 'Market skill gaps, 30/60/90-day roadmaps, and portfolio projects' };
       case '/agents':
@@ -186,6 +192,8 @@ export const App: React.FC = () => {
         <Route path="/email" element={<ProtectedRoute><EmailCenterPage /></ProtectedRoute>} />
         <Route path="/whatsapp" element={<ProtectedRoute><WhatsAppCenterPage /></ProtectedRoute>} />
         <Route path="/interviews" element={<ProtectedRoute><InterviewTrackerPage /></ProtectedRoute>} />
+        <Route path="/offers" element={<ProtectedRoute><OffersPage /></ProtectedRoute>} />
+        <Route path="/rejections" element={<ProtectedRoute><RejectionsPage /></ProtectedRoute>} />
         <Route path="/career-growth" element={<ProtectedRoute><CareerGrowthPage /></ProtectedRoute>} />
         <Route path="/agents" element={<ProtectedRoute><AIAgentsPage /></ProtectedRoute>} />
         <Route path="/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />

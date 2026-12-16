@@ -28,8 +28,10 @@ COPY package.json package-lock.json ./
 COPY shared/package.json ./shared/
 COPY server/package.json ./server/
 COPY workers/package.json ./workers/
+COPY client/package.json ./client/
 
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --workspace=@hirvanta/shared --workspace=@hirvanta/server --workspace=@hirvanta/workers --include-workspace-root \
+    && npx playwright install chromium
 
 COPY --from=builder /app/shared/dist ./shared/dist
 COPY --from=builder /app/server/dist ./server/dist

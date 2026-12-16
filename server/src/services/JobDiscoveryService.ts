@@ -7,6 +7,7 @@ import { Company } from '../models/Company';
 import { JobVerification } from '../models/JobVerification';
 import { hashString } from '../utils/crypto';
 import { validateSafeExternalUrl } from '../utils/network';
+import { resolveCompanyCareerPageUrl } from '../utils/companyLinks';
 import { logger } from '../utils/logger';
 import {
   JobSource,
@@ -1155,9 +1156,10 @@ export class JobDiscoveryService {
 
         if (!isTech || company.length < 2 || company.length > 50) continue;
 
-        const urlMatch = text.match(/https?:\/\/[^\s"<>]+/i);
-        const emailMatch = text.match(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,7}\b/i);
-        const appUrl = urlMatch ? urlMatch[0].replace(/&#x2F;/g, '/') : `https://news.ycombinator.com/item?id=${c.objectID}`;
+        const decodedText = text.replace(/&#x2F;/gi, '/').replace(/&amp;/gi, '&');
+        const urlMatch = decodedText.match(/https?:\/\/[^\s"<>]+/i);
+        const emailMatch = decodedText.match(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,7}\b/i);
+        const appUrl = urlMatch ? urlMatch[0] : `https://news.ycombinator.com/item?id=${c.objectID}`;
         const contactEmail = emailMatch ? emailMatch[0] : undefined;
 
         const isRemote = (location + ' ' + cleanText).toLowerCase().includes('remote');
@@ -1206,6 +1208,38 @@ export class JobDiscoveryService {
     return [];
   }
 
+  private async safeHttpGetWithRedirects(
+    initialUrl: string,
+    opts: { timeout: number; maxRedirects: number; allowLoopbackInTest?: boolean }
+  ) {
+    let currentUrl = initialUrl;
+    for (let hop = 0; hop <= opts.maxRedirects; hop++) {
+      const check = await validateSafeExternalUrl(currentUrl, {
+        allowLoopbackInTest: opts.allowLoopbackInTest,
+        resolveDns: true,
+      });
+      if (!check.safe) {
+        throw new Error(check.reason || 'Restricted redirect URL blocked');
+      }
+      const isLoopback = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(currentUrl);
+      const resp = await axios.get(currentUrl, {
+        timeout: opts.timeout,
+        maxRedirects: 0,
+        validateStatus: () => true,
+        ...(isLoopback ? { proxy: false } : {}),
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        },
+      });
+      if (resp.status >= 300 && resp.status < 400 && resp.headers?.location) {
+        currentUrl = new URL(resp.headers.location, currentUrl).toString();
+        continue;
+      }
+      return resp;
+    }
+    throw new Error('Too many redirects');
+  }
+
   /**
    * Public Company Career Page Connector (JSON-LD Schema.org JobPosting parser)
    * Only fetches explicitly configured public HTTPS career page URLs (blocks private/loopback SSRF).
@@ -1233,10 +1267,9 @@ export class JobDiscoveryService {
         if (!urlCheck.safe || !urlCheck.parsed) continue;
         const parsed = urlCheck.parsed;
 
-        const response = await axios.get(rawUrl, {
+        const response = await this.safeHttpGetWithRedirects(rawUrl, {
           timeout: 10000,
           maxRedirects: 2,
-          headers: { 'User-Agent': 'HirvantaAI/2.0' },
         });
         const html = typeof response.data === 'string' ? response.data : '';
         const ldJsonMatches = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) || [];
@@ -1253,7 +1286,16 @@ export class JobDiscoveryService {
                 item.jobLocation?.address?.addressCountry ||
                 (item.jobLocationType === 'TELECOMMUTE' ? 'Remote' : 'Unspecified');
               const country = item.jobLocation?.address?.addressCountry || (/india/i.test(String(loc)) ? 'India' : 'Worldwide');
-              const applyUrl = item.url || rawUrl;
+              let applyUrl = rawUrl;
+              if (item.url && typeof item.url === 'string') {
+                try {
+                  const candidate = new URL(item.url, rawUrl).toString();
+                  const applyCheck = await validateSafeExternalUrl(candidate, { resolveDns: false });
+                  if (applyCheck.safe) applyUrl = candidate;
+                } catch {
+                  // Keep rawUrl fallback
+                }
+              }
               const desc = String(item.description || item.title).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
               results.push({
                 sourceId: hashString(`${rawUrl}:${item.title}:${applyUrl}`),
@@ -1310,16 +1352,10 @@ export class JobDiscoveryService {
         return { isActive: !job.isExpired, reason: urlCheck.reason || 'Restricted URL blocked' };
       }
 
-      // For Greenhouse / Lever / Ashby official APIs, check API endpoint directly when possible
-      const isLoopback = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(job.applicationUrl);
-      const response = await axios.get(job.applicationUrl, {
+      const response = await this.safeHttpGetWithRedirects(job.applicationUrl, {
         timeout: 10000,
         maxRedirects: 5,
-        validateStatus: () => true,
-        ...(isLoopback ? { proxy: false } : {}),
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        },
+        allowLoopbackInTest: true,
       });
       httpStatus = response.status;
 
@@ -1418,8 +1454,16 @@ export class JobDiscoveryService {
 
     const hashes = entries.map((e) => e.duplicateHash);
     const urls = entries.map((e) => e.payload.applicationUrl);
+    const sourcePairs = entries.map((e) => ({
+      source: e.payload.source,
+      sourceId: e.payload.sourceId,
+    }));
     const existingDocs = await Job.find({
-      $or: [{ duplicateHash: { $in: hashes } }, { applicationUrl: { $in: urls } }],
+      $or: [
+        { duplicateHash: { $in: hashes } },
+        { applicationUrl: { $in: urls } },
+        ...sourcePairs,
+      ],
     })
       .select('_id source sourceId duplicateHash applicationUrl description experienceRequirement')
       .lean();
@@ -1822,6 +1866,7 @@ export class JobDiscoveryService {
       isIndiaHiring: boolean;
       verified: boolean;
       website?: string;
+      careerPageUrl?: string;
       count: number;
     }>();
 
@@ -1835,6 +1880,7 @@ export class JobDiscoveryService {
           : p.source === 'career_page'
           ? 'custom'
           : 'none';
+      const resolvedCareerPageUrl = resolveCompanyCareerPageUrl(p);
       const entry = bySlug.get(slug) || {
         name: p.company,
         slug,
@@ -1844,8 +1890,12 @@ export class JobDiscoveryService {
         isIndiaHiring: false,
         verified: atsProvider !== 'none' && atsProvider !== 'custom',
         website: p.companyWebsite,
+        careerPageUrl: resolvedCareerPageUrl,
         count: 0,
       };
+      if (!entry.careerPageUrl && resolvedCareerPageUrl) {
+        entry.careerPageUrl = resolvedCareerPageUrl;
+      }
       entry.count += 1;
       const normCountry = this.normalizeCountry(p.location, p.country, p.description);
       if (normCountry === 'India') {
@@ -1864,6 +1914,7 @@ export class JobDiscoveryService {
             atsProvider: c.atsProvider,
             ...(c.atsBoardSlug ? { atsBoardSlug: c.atsBoardSlug } : {}),
             ...(c.website ? { website: c.website } : {}),
+            ...(c.careerPageUrl ? { careerPageUrl: c.careerPageUrl } : {}),
             isIndiaHiring: c.isIndiaHiring,
             verificationStatus: (c.verified ? 'verified' : 'unverified') as 'verified' | 'unverified',
             verificationMethod: c.verified ? ('ats_official' as const) : undefined,

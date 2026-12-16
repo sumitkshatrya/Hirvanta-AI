@@ -199,10 +199,18 @@ export class AIService {
    * Generates a vector embedding for semantic matching
    */
   public async generateEmbedding(text: string): Promise<number[] | null> {
+    if (this.isExternalAiDisabledInTest()) {
+      return null;
+    }
+
     const provider = config.ai.provider;
 
     // 1. Gemini Embedding
-    if (provider === 'gemini' && config.ai.geminiApiKey) {
+    if (
+      provider === 'gemini' &&
+      config.ai.geminiApiKey &&
+      (!this.geminiQuotaExceededUntil || Date.now() > this.geminiQuotaExceededUntil)
+    ) {
       try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${config.ai.geminiApiKey}`;
         const response = await axios.post(
@@ -214,7 +222,11 @@ export class AIService {
         );
         return response.data?.embedding?.values || null;
       } catch (err: any) {
-        logger.debug(`Gemini embedding notice: ${err.response?.data?.error?.message || err.message}`);
+        const msg = err.response?.data?.error?.message || err.message || '';
+        if (err.response?.status === 429 || msg.includes('quota') || msg.includes('Quota exceeded')) {
+          this.geminiQuotaExceededUntil = Date.now() + 60 * 60 * 1000;
+        }
+        logger.debug(`Gemini embedding notice: ${msg}`);
       }
     }
 

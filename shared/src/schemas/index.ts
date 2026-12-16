@@ -160,6 +160,7 @@ export const JobQuerySchema = z.object({
     .union([z.boolean(), z.string()])
     .optional()
     .transform((v) => v === true || v === 'true' || v === '1'),
+  experienceYears: z.coerce.number().min(0).max(50).optional(),
   maxExperienceYears: z.coerce.number().min(0).max(50).optional(),
   minSalaryInr: z.coerce.number().min(0).optional(),
   minLpa: z.coerce.number().min(0).optional(),
@@ -171,6 +172,11 @@ export const JobQuerySchema = z.object({
     .union([z.boolean(), z.string()])
     .optional()
     .transform((v) => v === true || v === 'true' || v === '1'),
+  verifiedOnly: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === 'true' || v === '1'),
+  listingStatus: z.enum(['active', 'expired', 'unverified']).optional(),
   source: z.string().optional(),
   page: z.coerce.number().min(1).default(1),
   limit: z.coerce.number().min(1).max(100).default(20),
@@ -229,10 +235,10 @@ export const CareerMemoryUpdateSchema = z.object({
   workplacePreference: z.enum(['remote', 'hybrid', 'onsite', 'any']).optional(),
   salaryExpectation: z
     .object({
-      minAnnualInr: z.number().min(0).optional(),
-      maxAnnualInr: z.number().min(0).optional(),
-      minLpa: z.number().min(0).optional(),
-      maxLpa: z.number().min(0).optional(),
+      minAnnualInr: z.number().min(0).nullable().optional(),
+      maxAnnualInr: z.number().min(0).nullable().optional(),
+      minLpa: z.number().min(0).nullable().optional(),
+      maxLpa: z.number().min(0).nullable().optional(),
       currency: z.string().default('INR'),
     })
     .optional(),

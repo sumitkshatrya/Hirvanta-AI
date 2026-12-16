@@ -42,7 +42,11 @@ const AutomationSettingsSchema = new Schema<IAutomationSettingsDocument>(
       seniority: { type: Number, default: 10 },
       keywords: { type: Number, default: 5 },
     },
-    allowedWorkplaceTypes: [{ type: String, enum: ['remote', 'hybrid', 'onsite', 'any'], default: ['remote', 'hybrid'] }],
+    allowedWorkplaceTypes: {
+      type: [String],
+      enum: ['remote', 'hybrid', 'onsite', 'any'],
+      default: ['remote', 'hybrid'],
+    },
     approvedSources: {
       type: [String],
       default: ['greenhouse', 'lever', 'ashby', 'workable', 'remotive', 'arbeitnow', 'jobicy', 'remoteok', 'weworkremotely', 'ycombinator', 'linkedin'],

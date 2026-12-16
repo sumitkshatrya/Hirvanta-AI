@@ -150,22 +150,7 @@ export class ProfileController {
     const rawText = await resumeService.extractTextFromBuffer(file.buffer, file.mimetype);
     const analyzed = await resumeService.analyzeResumeText(rawText);
 
-    // Save resume document without overwriting previous versions
-    await Resume.updateMany({ userId: req.userId }, { isPrimary: false });
-
-    const resumeDoc = await Resume.create({
-      userId: req.userId,
-      organizationId: req.organizationId,
-      originalFileName: file.originalname,
-      storageKey: `resumes/${req.userId}/${Date.now()}-${file.originalname}`,
-      mimeType: file.mimetype,
-      fileSizeBytes: file.size,
-      rawExtractedText: rawText,
-      parsedProfileSnapshot: analyzed,
-      isPrimary: true,
-    });
-
-    // Automatically synchronize and provision CandidateProfile while preserving verified fields
+    // Synchronize and provision CandidateProfile BEFORE promoting the uploaded resume as primary
     const existing = await CandidateProfile.findOne({ userId: req.userId });
     const profileDoc = await CandidateProfile.findOneAndUpdate(
       { userId: req.userId },
@@ -200,6 +185,20 @@ export class ProfileController {
       },
       { upsert: true, new: true, runValidators: true }
     );
+
+    await Resume.updateMany({ userId: req.userId }, { isPrimary: false });
+
+    const resumeDoc = await Resume.create({
+      userId: req.userId,
+      organizationId: req.organizationId,
+      originalFileName: file.originalname,
+      storageKey: `resumes/${req.userId}/${Date.now()}-${file.originalname}`,
+      mimeType: file.mimetype,
+      fileSizeBytes: file.size,
+      rawExtractedText: rawText,
+      parsedProfileSnapshot: analyzed,
+      isPrimary: true,
+    });
 
     await careerTwinService.syncFromProfileAndResume(
       req.userId!,

@@ -14,11 +14,15 @@ import {
   Cpu,
   Activity,
   Percent,
+  ExternalLink,
+  Globe,
 } from 'lucide-react';
 import { MetricCard } from '../components/MetricCard';
 import { ActivityFeed } from '../components/ActivityFeed';
 import { StatusPill } from '../components/StatusPill';
+import { ApplicationDetailModal } from '../components/ApplicationDetailModal';
 import { api } from '../lib/api';
+import { getCompanyDirectUrl, getJobPostUrl } from '../lib/companyLinks';
 
 export const OverviewPage: React.FC = () => {
   const navigate = useNavigate();
@@ -29,6 +33,7 @@ export const OverviewPage: React.FC = () => {
   const [autopilot, setAutopilot] = useState<any>(null);
   const [workerHealth, setWorkerHealth] = useState<any>(null);
   const [integrations, setIntegrations] = useState<any>(null);
+  const [selectedApp, setSelectedApp] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchData = async () => {
@@ -71,12 +76,12 @@ export const OverviewPage: React.FC = () => {
   const failedAlerts = workerHealth?.failedAlerts || [];
 
   const funnelStages = [
-    { label: 'Jobs Discovered', value: metrics?.jobsDiscovered ?? 0, color: 'bg-blue-500' },
-    { label: 'Verified Active', value: metrics?.verifiedActiveJobs ?? 0, color: 'bg-sky-500' },
-    { label: 'Profile Eligible', value: metrics?.eligibleJobs ?? 0, color: 'bg-indigo-500' },
-    { label: 'Submitted', value: metrics?.applicationsSubmitted ?? 0, color: 'bg-emerald-500' },
-    { label: 'Interviews', value: metrics?.interviewsScheduled ?? 0, color: 'bg-violet-500' },
-    { label: 'Offers', value: metrics?.offersReceived ?? 0, color: 'bg-teal-400' },
+    { label: 'Jobs Discovered', value: metrics?.jobsDiscovered ?? 0, color: 'bg-blue-500', to: '/jobs' },
+    { label: 'Verified Active', value: metrics?.verifiedActiveJobs ?? 0, color: 'bg-sky-500', to: '/jobs?verified=active' },
+    { label: 'Profile Eligible', value: metrics?.eligibleJobs ?? 0, color: 'bg-indigo-500', to: '/recommendations?eligible=true' },
+    { label: 'Submitted', value: metrics?.applicationsSubmitted ?? 0, color: 'bg-emerald-500', to: '/applications?group=submitted' },
+    { label: 'Interviews', value: metrics?.interviewsScheduled ?? 0, color: 'bg-violet-500', to: '/interviews' },
+    { label: 'Offers', value: metrics?.offersReceived ?? 0, color: 'bg-teal-400', to: '/offers' },
   ];
   const funnelMax = Math.max(1, ...funnelStages.map((s) => s.value));
 
@@ -128,18 +133,88 @@ export const OverviewPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 9 Required Database-Backed KPIs */}
+      {/* 10 Interactive Database-Backed KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-        <MetricCard label="Total Jobs Discovered" value={metrics?.jobsDiscovered ?? 0} icon={Search} subtext="Normalized listings" color="blue" />
-        <MetricCard label="Verified Active Jobs" value={metrics?.verifiedActiveJobs ?? 0} icon={CheckCircle2} subtext="Non-expired URLs" color="emerald" />
-        <MetricCard label="Matching Profile" value={metrics?.eligibleJobs ?? 0} icon={Sparkles} subtext={`${metrics?.strongMatches ?? 0} strong (≥85%)`} color="indigo" />
-        <MetricCard label="Applications Submitted" value={metrics?.applicationsSubmitted ?? 0} icon={Send} subtext="Verified receipts" color="emerald" />
-        <MetricCard label="Awaiting Response" value={metrics?.applicationsAwaitingResponse ?? 0} icon={Clock} subtext="Applied / Under review" color="amber" />
-        <MetricCard label="Interviews Scheduled" value={metrics?.interviewsScheduled ?? 0} icon={CalendarCheck} subtext="Detected via email" color="purple" />
-        <MetricCard label="Rejections" value={metrics?.rejections ?? 0} icon={XCircle} subtext="Employer updates" color="rose" />
-        <MetricCard label="Offers Received" value={metrics?.offersReceived ?? 0} icon={Trophy} subtext="Final offers" color="emerald" />
-        <MetricCard label="Success Rate" value={`${metrics?.applicationSuccessRate ?? 0}%`} icon={Percent} subtext="Interviews + offers" color="blue" />
-        <MetricCard label="Manual Handoffs" value={metrics?.pendingManualHandoffs ?? 0} icon={AlertTriangle} subtext="CAPTCHA / MFA queue" color="amber" />
+        <MetricCard
+          label="Total Jobs Discovered"
+          value={metrics?.jobsDiscovered ?? 0}
+          icon={Search}
+          subtext="Normalized listings"
+          color="blue"
+          onClick={() => navigate('/jobs')}
+        />
+        <MetricCard
+          label="Verified Active Jobs"
+          value={metrics?.verifiedActiveJobs ?? 0}
+          icon={CheckCircle2}
+          subtext="Non-expired URLs"
+          color="emerald"
+          onClick={() => navigate('/jobs?verified=active')}
+        />
+        <MetricCard
+          label="Matching Profile"
+          value={metrics?.eligibleJobs ?? 0}
+          icon={Sparkles}
+          subtext={`${metrics?.strongMatches ?? 0} strong (≥85%)`}
+          color="indigo"
+          onClick={() => navigate('/recommendations?eligible=true')}
+        />
+        <MetricCard
+          label="Applications Submitted"
+          value={metrics?.applicationsSubmitted ?? 0}
+          icon={Send}
+          subtext="Verified receipts"
+          color="emerald"
+          onClick={() => navigate('/applications?group=submitted')}
+        />
+        <MetricCard
+          label="Awaiting Response"
+          value={metrics?.applicationsAwaitingResponse ?? 0}
+          icon={Clock}
+          subtext="Applied / Under review"
+          color="amber"
+          onClick={() => navigate('/applications?group=awaiting_response')}
+        />
+        <MetricCard
+          label="Interviews Scheduled"
+          value={metrics?.interviewsScheduled ?? 0}
+          icon={CalendarCheck}
+          subtext="Detected via email"
+          color="purple"
+          onClick={() => navigate('/interviews')}
+        />
+        <MetricCard
+          label="Rejections"
+          value={metrics?.rejections ?? 0}
+          icon={XCircle}
+          subtext="Employer updates"
+          color="rose"
+          onClick={() => navigate('/rejections')}
+        />
+        <MetricCard
+          label="Offers Received"
+          value={metrics?.offersReceived ?? 0}
+          icon={Trophy}
+          subtext="Final offers"
+          color="emerald"
+          onClick={() => navigate('/offers')}
+        />
+        <MetricCard
+          label="Success Rate"
+          value={`${metrics?.applicationSuccessRate ?? 0}%`}
+          icon={Percent}
+          subtext="Interviews + offers"
+          color="blue"
+          onClick={() => navigate('/analytics')}
+        />
+        <MetricCard
+          label="Manual Handoffs"
+          value={metrics?.pendingManualHandoffs ?? 0}
+          icon={AlertTriangle}
+          subtext="CAPTCHA / MFA queue"
+          color="amber"
+          onClick={() => navigate('/applications?status=manual_handoff')}
+        />
       </div>
 
       {/* Funnel + Discovery Trends + Health */}
@@ -154,15 +229,20 @@ export const OverviewPage: React.FC = () => {
             {funnelStages.map((stage) => {
               const pct = stage.value === 0 ? 0 : Math.max(4, Math.round((stage.value / funnelMax) * 100));
               return (
-                <div key={stage.label} className="space-y-1">
+                <button
+                  key={stage.label}
+                  type="button"
+                  onClick={() => navigate(stage.to)}
+                  className="w-full text-left space-y-1 group cursor-pointer"
+                >
                   <div className="flex justify-between text-xs">
-                    <span className="text-slate-400">{stage.label}</span>
+                    <span className="text-slate-400 group-hover:text-blue-400 transition-colors">{stage.label}</span>
                     <span className="font-mono font-semibold text-adaptive text-slate-200">{stage.value}</span>
                   </div>
                   <div className="w-full h-2 rounded-full bg-slate-800/70 overflow-hidden">
                     <div className={`h-full rounded-full ${stage.color}`} style={{ width: `${pct}%` }} />
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -283,19 +363,53 @@ export const OverviewPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/50">
-                    {recentApps.map((app) => (
-                      <tr key={app._id} className="hover:bg-slate-800/20 transition-colors">
-                        <td className="p-3.5">
-                          <div className="font-semibold text-adaptive text-slate-200">{app.jobId?.title || 'Role'}</div>
-                          <div className="text-[11px] text-slate-500">{app.jobId?.company || 'Company'}</div>
-                        </td>
-                        <td className="p-3.5 text-slate-400 font-mono text-[11px]">{app.submissionMethod}</td>
-                        <td className="p-3.5"><StatusPill status={app.status} /></td>
-                        <td className="p-3.5 text-slate-500 text-[11px]">
-                          {new Date(app.updatedAt).toLocaleDateString()}
-                        </td>
-                      </tr>
-                    ))}
+                    {recentApps.map((app) => {
+                      const jobPostUrl = getJobPostUrl(app.jobId);
+                      const companyUrl = getCompanyDirectUrl(app.jobId);
+                      return (
+                        <tr
+                          key={app._id}
+                          onClick={() => setSelectedApp(app)}
+                          className="hover:bg-slate-800/30 transition-colors cursor-pointer"
+                        >
+                          <td className="p-3.5">
+                            <div className="font-semibold text-adaptive text-slate-200 hover:text-blue-400">
+                              {app.jobId?.title || 'Role'}
+                            </div>
+                            <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
+                              <span>{app.jobId?.company || 'Company'}</span>
+                              {jobPostUrl && (
+                                <a
+                                  href={jobPostUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="text-blue-400 hover:underline inline-flex items-center gap-0.5"
+                                >
+                                  Post <ExternalLink className="w-2.5 h-2.5" />
+                                </a>
+                              )}
+                              {companyUrl && (
+                                <a
+                                  href={companyUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="text-emerald-400 hover:underline inline-flex items-center gap-0.5"
+                                >
+                                  Company <Globe className="w-2.5 h-2.5" />
+                                </a>
+                              )}
+                            </div>
+                          </td>
+                          <td className="p-3.5 text-slate-400 font-mono text-[11px]">{app.submissionMethod}</td>
+                          <td className="p-3.5"><StatusPill status={app.status} /></td>
+                          <td className="p-3.5 text-slate-500 text-[11px]">
+                            {new Date(app.updatedAt).toLocaleDateString()}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -318,7 +432,12 @@ export const OverviewPage: React.FC = () => {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {upcomingInterviews.slice(0, 4).map((item) => (
-                  <div key={item._id} className="p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 text-xs space-y-1">
+                  <button
+                    key={item._id}
+                    type="button"
+                    onClick={() => setSelectedApp(item)}
+                    className="text-left p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 hover:border-violet-500/50 text-xs space-y-1 transition-colors cursor-pointer"
+                  >
                     <div className="font-semibold text-adaptive text-white">{item.jobId?.title}</div>
                     <div className="text-slate-400">{item.jobId?.company}</div>
                     {item.interviewDetails?.interviewDates?.length > 0 && (
@@ -326,7 +445,7 @@ export const OverviewPage: React.FC = () => {
                         {item.interviewDetails.interviewDates[0]}
                       </div>
                     )}
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -348,6 +467,17 @@ export const OverviewPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {selectedApp && (
+        <ApplicationDetailModal
+          application={selectedApp}
+          onClose={() => setSelectedApp(null)}
+          onUpdated={async (updated) => {
+            setSelectedApp(updated);
+            await fetchData();
+          }}
+        />
+      )}
     </div>
   );
 };

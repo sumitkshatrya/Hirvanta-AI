@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   Search,
@@ -13,14 +13,22 @@ import {
   CheckCircle2,
   ShieldCheck,
   Bookmark,
+  Globe,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { api } from '../lib/api';
-import { sanitizeHttpUrl } from '../lib/url';
+import { formatJobSourceLabel, getCompanyDirectUrl, getJobPostUrl } from '../lib/companyLinks';
 import { ApplicationReviewModal } from '../components/ApplicationReviewModal';
 
 export const DiscoverJobsPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
+
+  const initialVerified = searchParams.get('verified') === 'active';
+  const initialSource = searchParams.get('source') || '';
+  const initialPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
 
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -28,10 +36,14 @@ export const DiscoverJobsPage: React.FC = () => {
   const [employmentType, setEmploymentType] = useState('');
   const [locationFilter, setLocationFilter] = useState('');
   const [minLpa, setMinLpa] = useState('');
-  const [fresherOnly, setFresherOnly] = useState(false);
+  const [experienceMode, setExperienceMode] = useState<string>('any');
+  const [manualExperience, setManualExperience] = useState<string>('');
+  const [debouncedManualExperience, setDebouncedManualExperience] = useState<string>('');
   const [indiaFirst, setIndiaFirst] = useState(false);
   const [employerVerifiedOnly, setEmployerVerifiedOnly] = useState(false);
-  const [source, setSource] = useState('');
+  const [verifiedActiveOnly, setVerifiedActiveOnly] = useState(initialVerified);
+  const [source, setSource] = useState(initialSource);
+  const [page, setPage] = useState(initialPage);
   const [isSyncing, setIsSyncing] = useState(false);
   const [savingPref, setSavingPref] = useState(false);
   const [applyingJobId, setApplyingJobId] = useState<string | null>(null);
@@ -39,11 +51,42 @@ export const DiscoverJobsPage: React.FC = () => {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    setVerifiedActiveOnly(searchParams.get('verified') === 'active');
+    setSource(searchParams.get('source') || '');
+    const p = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+    setPage(p);
+  }, [searchParams]);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedQuery(query.trim());
     }, 250);
     return () => clearTimeout(timer);
   }, [query]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedManualExperience(manualExperience.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [manualExperience]);
+
+  const parsedManualYoe =
+    debouncedManualExperience !== '' &&
+    !Number.isNaN(Number(debouncedManualExperience)) &&
+    Number(debouncedManualExperience) >= 0 &&
+    Number(debouncedManualExperience) <= 50
+      ? Number(debouncedManualExperience)
+      : undefined;
+
+  const activeExperienceYears =
+    experienceMode === 'fresher'
+      ? undefined
+      : parsedManualYoe !== undefined
+      ? parsedManualYoe
+      : experienceMode !== 'any' && experienceMode !== 'custom'
+      ? Number(experienceMode)
+      : undefined;
 
   const {
     data: jobsData,
@@ -57,10 +100,13 @@ export const DiscoverJobsPage: React.FC = () => {
       employmentType,
       locationFilter,
       minLpa,
-      fresherOnly,
+      experienceMode,
+      activeExperienceYears,
       indiaFirst,
       employerVerifiedOnly,
+      verifiedActiveOnly,
       source,
+      page,
     ],
     queryFn: async () => {
       const res = await api.get('/jobs', {
@@ -70,11 +116,14 @@ export const DiscoverJobsPage: React.FC = () => {
           employmentType: employmentType || undefined,
           location: locationFilter.trim() || undefined,
           minLpa: minLpa ? Number(minLpa) : undefined,
-          fresherOnly: fresherOnly || undefined,
+          fresherOnly: experienceMode === 'fresher' ? true : undefined,
+          experienceYears: activeExperienceYears,
           indiaFirst: indiaFirst || undefined,
           employerVerifiedOnly: employerVerifiedOnly || undefined,
+          verifiedOnly: verifiedActiveOnly || undefined,
           source: source || undefined,
-          limit: 60,
+          page,
+          limit: 30,
         },
       });
       return res.data;
@@ -85,10 +134,36 @@ export const DiscoverJobsPage: React.FC = () => {
   });
 
   const jobs: any[] = jobsData?.jobs || [];
+  const pagination = jobsData?.pagination || { page: 1, limit: 30, total: jobs.length, totalPages: 1 };
+
+  const updateUrlParams = (updates: { verified?: boolean; source?: string; page?: number }) => {
+    const next = new URLSearchParams(searchParams);
+    if (updates.verified !== undefined) {
+      if (updates.verified) next.set('verified', 'active');
+      else next.delete('verified');
+    }
+    if (updates.source !== undefined) {
+      if (updates.source) next.set('source', updates.source);
+      else next.delete('source');
+    }
+    if (updates.page !== undefined) {
+      if (updates.page > 1) next.set('page', String(updates.page));
+      else next.delete('page');
+    }
+    setSearchParams(next);
+  };
+
+  const resetToFirstPage = () => {
+    setPage(1);
+    if (searchParams.get('page')) {
+      updateUrlParams({ page: 1 });
+    }
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setDebouncedQuery(query.trim());
+    resetToFirstPage();
   };
 
   const handleTriggerDiscovery = async () => {
@@ -137,7 +212,8 @@ export const DiscoverJobsPage: React.FC = () => {
         locations: locationFilter.trim() ? [locationFilter.trim()] : ['India', 'Remote'],
         workplaceTypes: workplaceType !== 'any' ? [workplaceType] : ['remote', 'hybrid'],
         employmentTypes: employmentType ? [employmentType] : ['full_time', 'internship'],
-        fresherFriendly: fresherOnly,
+        fresherFriendly: experienceMode === 'fresher' || (activeExperienceYears !== undefined && activeExperienceYears <= 1),
+        maxExperienceYears: activeExperienceYears !== undefined ? Math.round(activeExperienceYears) : undefined,
         minLpa: minLpa ? Number(minLpa) : undefined,
         indiaFirst,
         isDefault: true,
@@ -203,7 +279,12 @@ export const DiscoverJobsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-adaptive text-white tracking-tight flex items-center gap-2">
-            <span>Discover Verified Jobs</span>
+            <span>{verifiedActiveOnly ? 'Verified Active Jobs' : 'Discover Verified Jobs'}</span>
+            {pagination.total > 0 && (
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                {pagination.total.toLocaleString()} listings
+              </span>
+            )}
             {isFetching && !isLoading && (
               <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
                 Updating...
@@ -240,7 +321,11 @@ export const DiscoverJobsPage: React.FC = () => {
           <button
             key={s.key}
             type="button"
-            onClick={() => setSource(s.key)}
+            onClick={() => {
+              setSource(s.key);
+              setPage(1);
+              updateUrlParams({ source: s.key, page: 1 });
+            }}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
               source === s.key
                 ? 'bg-blue-600 text-white'
@@ -263,7 +348,10 @@ export const DiscoverJobsPage: React.FC = () => {
             <input
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                resetToFirstPage();
+              }}
               placeholder="Search title, skills (MERN, React, Node), or company..."
               className="w-full h-9 pl-9 pr-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-xs text-adaptive text-slate-200 focus:outline-none focus:border-blue-500"
             />
@@ -272,14 +360,20 @@ export const DiscoverJobsPage: React.FC = () => {
           <input
             type="text"
             value={locationFilter}
-            onChange={(e) => setLocationFilter(e.target.value)}
+            onChange={(e) => {
+              setLocationFilter(e.target.value);
+              resetToFirstPage();
+            }}
             placeholder="Location (e.g. Bengaluru, India)"
             className="h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-xs text-adaptive text-slate-200 focus:outline-none focus:border-blue-500"
           />
 
           <select
             value={workplaceType}
-            onChange={(e) => setWorkplaceType(e.target.value)}
+            onChange={(e) => {
+              setWorkplaceType(e.target.value);
+              resetToFirstPage();
+            }}
             className="h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-xs text-adaptive text-slate-200 focus:outline-none focus:border-blue-500"
           >
             <option value="any">Any Work Mode</option>
@@ -290,7 +384,10 @@ export const DiscoverJobsPage: React.FC = () => {
 
           <select
             value={employmentType}
-            onChange={(e) => setEmploymentType(e.target.value)}
+            onChange={(e) => {
+              setEmploymentType(e.target.value);
+              resetToFirstPage();
+            }}
             className="h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-xs text-adaptive text-slate-200 focus:outline-none focus:border-blue-500"
           >
             <option value="">All Job Types</option>
@@ -301,7 +398,10 @@ export const DiscoverJobsPage: React.FC = () => {
 
           <select
             value={minLpa}
-            onChange={(e) => setMinLpa(e.target.value)}
+            onChange={(e) => {
+              setMinLpa(e.target.value);
+              resetToFirstPage();
+            }}
             className="h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-xs text-adaptive text-slate-200 focus:outline-none focus:border-blue-500"
           >
             <option value="">Min CTC (Any)</option>
@@ -317,7 +417,10 @@ export const DiscoverJobsPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <button
               type="button"
-              onClick={() => setIndiaFirst((p) => !p)}
+              onClick={() => {
+                setIndiaFirst((p) => !p);
+                resetToFirstPage();
+              }}
               className={`px-3 py-1 rounded-lg border text-[11px] font-medium transition-colors ${
                 indiaFirst
                   ? 'bg-blue-600/20 border-blue-500/40 text-blue-300'
@@ -326,20 +429,97 @@ export const DiscoverJobsPage: React.FC = () => {
             >
               India &amp; Remote
             </button>
+            <div className="inline-flex items-center rounded-lg border border-slate-800 surface-subpanel bg-slate-950 overflow-hidden">
+              <select
+                aria-label="Experience years"
+                value={experienceMode}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setExperienceMode(val);
+                  resetToFirstPage();
+                  if (val === 'any' || val === 'fresher') {
+                    setManualExperience('');
+                    setDebouncedManualExperience('');
+                  } else if (val !== 'custom') {
+                    setManualExperience(val);
+                    setDebouncedManualExperience(val);
+                  }
+                }}
+                className={`h-7 px-2.5 bg-transparent text-[11px] font-medium focus:outline-none ${
+                  experienceMode !== 'any' ? 'text-emerald-400' : 'text-adaptive text-slate-300'
+                }`}
+              >
+                <option value="any" className="bg-slate-950 text-slate-300">
+                  Experience: Any
+                </option>
+                <option value="fresher" className="bg-slate-950 text-emerald-300">
+                  Fresher &amp; 0-1 YOE
+                </option>
+                {Array.from({ length: 31 }, (_, yr) => (
+                  <option key={yr} value={String(yr)} className="bg-slate-950 text-slate-200">
+                    {yr === 0 ? '0 Years (Fresher)' : yr === 1 ? '1 Year YOE' : `${yr} Years YOE`}
+                  </option>
+                ))}
+                <option value="custom" className="bg-slate-950 text-blue-300">
+                  Custom / Manual YOE
+                </option>
+              </select>
+
+              <div className="h-4 w-px bg-slate-800" />
+
+              <input
+                type="number"
+                min={0}
+                max={50}
+                step="0.5"
+                aria-label="Manual years of experience"
+                value={manualExperience}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setManualExperience(raw);
+                  resetToFirstPage();
+                  const trimmed = raw.trim();
+                  if (!trimmed) {
+                    setExperienceMode('any');
+                    return;
+                  }
+                  const num = Number(trimmed);
+                  if (!Number.isNaN(num) && num >= 0 && num <= 50) {
+                    if (Number.isInteger(num) && num <= 30) {
+                      setExperienceMode(String(num));
+                    } else {
+                      setExperienceMode('custom');
+                    }
+                  }
+                }}
+                placeholder="Write YOE"
+                title="Write experience years manually (e.g. 0, 1.5, 3, 12)"
+                className="w-24 h-7 px-2 bg-transparent text-[11px] text-adaptive text-slate-200 placeholder:text-slate-500 focus:outline-none tabular-nums"
+              />
+            </div>
             <button
               type="button"
-              onClick={() => setFresherOnly((p) => !p)}
-              className={`px-3 py-1 rounded-lg border text-[11px] font-medium transition-colors ${
-                fresherOnly
+              onClick={() => {
+                const nextVal = !verifiedActiveOnly;
+                setVerifiedActiveOnly(nextVal);
+                setPage(1);
+                updateUrlParams({ verified: nextVal, page: 1 });
+              }}
+              className={`px-3 py-1 rounded-lg border text-[11px] font-medium transition-colors inline-flex items-center gap-1 ${
+                verifiedActiveOnly
                   ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
                   : 'border-slate-800 text-slate-400 hover:text-white'
               }`}
             >
-              Fresher &amp; 0-1 YOE
+              <CheckCircle2 className="w-3 h-3" />
+              <span>Verified Active URLs</span>
             </button>
             <button
               type="button"
-              onClick={() => setEmployerVerifiedOnly((p) => !p)}
+              onClick={() => {
+                setEmployerVerifiedOnly((p) => !p);
+                resetToFirstPage();
+              }}
               className={`px-3 py-1 rounded-lg border text-[11px] font-medium transition-colors inline-flex items-center gap-1 ${
                 employerVerifiedOnly
                   ? 'bg-indigo-600/20 border-indigo-500/40 text-indigo-300'
@@ -396,118 +576,191 @@ export const DiscoverJobsPage: React.FC = () => {
           ))}
         </div>
       ) : jobs.length === 0 ? (
-        <div className="p-12 text-center text-slate-500 text-xs surface-panel bg-[#0f131d] rounded-2xl border border-slate-800/80">
-          No active job postings match your filter. Click &quot;Run Live Discovery&quot; to fetch verified roles.
+        <div className="p-12 text-center text-slate-500 text-xs surface-panel bg-[#0f131d] rounded-2xl border border-slate-800/80 space-y-3">
+          <p>No active job postings match your filter. Click &quot;Run Live Discovery&quot; to fetch verified roles.</p>
+          {page > 1 && (
+            <button
+              type="button"
+              onClick={resetToFirstPage}
+              className="h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+            >
+              Reset to Page 1
+            </button>
+          )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {jobs.map((job) => {
-            const salaryText = formatSalary(job);
-            return (
-              <div
-                key={job._id}
-                className="p-5 rounded-2xl surface-panel bg-[#0f131d] border border-slate-800/80 hover:border-slate-700 transition-colors flex flex-col justify-between space-y-4"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                        {job.source}
-                      </span>
-                      {job.employerVerified && (
-                        <span
-                          className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 inline-flex items-center gap-0.5"
-                          title="Verified Official Employer ATS"
-                        >
-                          <ShieldCheck className="w-2.5 h-2.5" />
-                          Verified
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {jobs.map((job) => {
+              const salaryText = formatSalary(job);
+              const jobPostUrl = getJobPostUrl(job);
+              const companyDirectUrl = getCompanyDirectUrl(job);
+              return (
+                <div
+                  key={job._id}
+                  className="p-5 rounded-2xl surface-panel bg-[#0f131d] border border-slate-800/80 hover:border-slate-700 transition-colors flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                          {formatJobSourceLabel(job.source)}
                         </span>
-                      )}
-                      {job.isFresherFriendly && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
-                          Fresher
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[10px] text-emerald-400 inline-flex items-center gap-1 font-mono">
-                      <CheckCircle2 className="w-3 h-3" />
-                      {job.listingStatus || 'active'}
-                    </span>
-                  </div>
-
-                  <div>
-                    <h3
-                      onClick={() => navigate(`/jobs/${job._id}`)}
-                      className="font-bold text-sm text-adaptive text-white hover:text-blue-400 cursor-pointer transition-colors"
-                    >
-                      {job.title}
-                    </h3>
-                    <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-1">
-                      <Building className="w-3.5 h-3.5 text-slate-500" />
-                      <span>{job.company}</span>
-                    </p>
-                  </div>
-
-                  <div className="space-y-1 text-xs text-slate-400">
-                    <div className="flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <span className="truncate">{job.location}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-300 capitalize ml-auto">
-                        {job.workplaceType}
+                        {job.employerVerified && (
+                          <span
+                            className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 inline-flex items-center gap-0.5"
+                            title="Verified Official Employer ATS"
+                          >
+                            <ShieldCheck className="w-2.5 h-2.5" />
+                            Verified
+                          </span>
+                        )}
+                        {job.isFresherFriendly && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                            Fresher
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className="text-[10px] text-emerald-400 inline-flex items-center gap-1 font-mono shrink-0"
+                        title={job.lastVerifiedAt ? `Verified ${new Date(job.lastVerifiedAt).toLocaleString()}` : 'Active'}
+                      >
+                        <CheckCircle2 className="w-3 h-3" />
+                        {job.listingStatus || 'active'}
+                        {job.verificationHttpStatus ? ` (${job.verificationHttpStatus})` : ''}
                       </span>
                     </div>
-                    {salaryText && (
-                      <div className="flex items-center gap-1.5 text-emerald-400 font-medium">
-                        <DollarSign className="w-3.5 h-3.5 shrink-0" />
-                        <span>{salaryText}</span>
+
+                    <div>
+                      <h3
+                        onClick={() => navigate(`/jobs/${job._id}`)}
+                        className="font-bold text-sm text-adaptive text-white hover:text-blue-400 cursor-pointer transition-colors"
+                      >
+                        {job.title}
+                      </h3>
+                      <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-1">
+                        <Building className="w-3.5 h-3.5 text-slate-500" />
+                        <span>{job.company}</span>
+                      </p>
+                    </div>
+
+                    <div className="space-y-1 text-xs text-slate-400">
+                      <div className="flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        <span className="truncate">{job.location}</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-300 capitalize ml-auto">
+                          {job.workplaceType}
+                        </span>
+                      </div>
+                      {salaryText && (
+                        <div className="flex items-center gap-1.5 text-emerald-400 font-medium">
+                          <DollarSign className="w-3.5 h-3.5 shrink-0" />
+                          <span>{salaryText}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {job.skillsRequired?.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {job.skillsRequired.slice(0, 4).map((skill: string, i: number) => (
+                          <span
+                            key={i}
+                            className="text-[10px] px-2 py-0.5 rounded surface-subpanel bg-slate-950 border border-slate-800 text-slate-300 font-mono"
+                          >
+                            {skill}
+                          </span>
+                        ))}
                       </div>
                     )}
                   </div>
 
-                  {job.skillsRequired?.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-1">
-                      {job.skillsRequired.slice(0, 4).map((skill: string, i: number) => (
-                        <span
-                          key={i}
-                          className="text-[10px] px-2 py-0.5 rounded surface-subpanel bg-slate-950 border border-slate-800 text-slate-300 font-mono"
+                  <div className="space-y-2 pt-3 border-t border-slate-800/70">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      {jobPostUrl && (
+                        <a
+                          href={jobPostUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-blue-400 hover:underline inline-flex items-center gap-1"
                         >
-                          {skill}
-                        </span>
-                      ))}
+                          <ExternalLink className="w-3 h-3" />
+                          <span>Job Post Source</span>
+                        </a>
+                      )}
+                      {companyDirectUrl && (
+                        <a
+                          href={companyDirectUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-emerald-400 hover:underline inline-flex items-center gap-1 ml-auto"
+                        >
+                          <Globe className="w-3 h-3" />
+                          <span>Company Career Page</span>
+                        </a>
+                      )}
                     </div>
-                  )}
-                </div>
 
-                <div className="flex items-center gap-2 pt-3 border-t border-slate-800/70">
-                  <button
-                    onClick={() => navigate(`/jobs/${job._id}`)}
-                    className="h-8 px-2.5 rounded-lg border border-slate-800 text-slate-300 hover:bg-slate-800/50 text-[11px] font-medium inline-flex items-center gap-1"
-                  >
-                    <Eye className="w-3 h-3" />
-                    <span>Details</span>
-                  </button>
-                  {sanitizeHttpUrl(job.applicationUrl) && (
-                    <a
-                      href={sanitizeHttpUrl(job.applicationUrl)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="h-8 px-2.5 rounded-lg text-slate-400 hover:text-white text-[11px] inline-flex items-center gap-1"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  )}
-                  <button
-                    onClick={() => handlePrepareReview(job)}
-                    disabled={applyingJobId === job._id}
-                    className="ml-auto h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
-                  >
-                    <Send className="w-3 h-3" />
-                    <span>{applyingJobId === job._id ? 'Preparing...' : 'Review & Apply'}</span>
-                  </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => navigate(`/jobs/${job._id}`)}
+                        className="h-8 px-2.5 rounded-lg border border-slate-800 text-slate-300 hover:bg-slate-800/50 text-[11px] font-medium inline-flex items-center gap-1"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>Full Details</span>
+                      </button>
+                      <button
+                        onClick={() => handlePrepareReview(job)}
+                        disabled={applyingJobId === job._id}
+                        className="ml-auto h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                      >
+                        <Send className="w-3 h-3" />
+                        <span>{applyingJobId === job._id ? 'Preparing...' : 'Review & Apply'}</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
+              );
+            })}
+          </div>
+
+          {/* Pagination */}
+          {pagination.totalPages > 1 && (
+            <div className="flex items-center justify-between p-4 rounded-2xl surface-panel bg-[#0f131d] border border-slate-800/80 text-xs">
+              <span className="text-slate-400">
+                Showing page <span className="font-mono text-adaptive text-white font-semibold">{pagination.page}</span> of{' '}
+                <span className="font-mono text-adaptive text-white font-semibold">{pagination.totalPages}</span> (
+                {pagination.total.toLocaleString()} total)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={pagination.page <= 1}
+                  onClick={() => {
+                    const nextPage = Math.max(1, pagination.page - 1);
+                    setPage(nextPage);
+                    updateUrlParams({ page: nextPage });
+                  }}
+                  className="h-8 px-3 rounded-lg border border-slate-700 text-adaptive text-slate-300 hover:bg-slate-800/60 disabled:opacity-40 inline-flex items-center gap-1"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Prev</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={pagination.page >= pagination.totalPages}
+                  onClick={() => {
+                    const nextPage = Math.min(pagination.totalPages, pagination.page + 1);
+                    setPage(nextPage);
+                    updateUrlParams({ page: nextPage });
+                  }}
+                  className="h-8 px-3 rounded-lg border border-slate-700 text-adaptive text-slate-300 hover:bg-slate-800/60 disabled:opacity-40 inline-flex items-center gap-1"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
               </div>
-            );
-          })}
+            </div>
+          )}
         </div>
       )}
 

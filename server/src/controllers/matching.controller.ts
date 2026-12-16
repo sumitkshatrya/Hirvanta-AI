@@ -6,6 +6,7 @@ import { Job } from '../models/Job';
 import { JobMatch } from '../models/JobMatch';
 import { AutomationSettings } from '../models/AutomationSettings';
 import { JobMatchingService } from '../services/JobMatchingService';
+import { attachCompanyCareerUrlsToJobs } from '../utils/jobEnrichment';
 
 const matchingService = new JobMatchingService();
 
@@ -14,24 +15,54 @@ export class MatchingController {
     const parsedScore = req.query.minScore ? parseInt(String(req.query.minScore), 10) : 50;
     const minScore = Number.isFinite(parsedScore) ? Math.min(100, Math.max(0, parsedScore)) : 50;
     const recommendationType = typeof req.query.recommendation === 'string' ? req.query.recommendation : '';
+    const eligibleOnly = req.query.eligibleOnly === 'true' || req.query.eligibleOnly === '1';
+    const strongOnly = req.query.strongOnly === 'true' || req.query.strongOnly === '1';
 
     const filter: Record<string, any> = {
       userId: req.userId,
       isDismissed: false,
-      matchScore: { $gte: minScore },
+      matchScore: { $gte: strongOnly ? Math.max(minScore, 85) : minScore },
     };
 
-    if (
+    if (eligibleOnly) {
+      filter.eligibility = true;
+    }
+
+    if (strongOnly) {
+      filter.recommendation = 'strong_match';
+    } else if (
       recommendationType &&
       ['strong_match', 'moderate_match', 'weak_match', 'not_recommended'].includes(recommendationType)
     ) {
       filter.recommendation = recommendationType;
     }
 
-    const matches = await JobMatch.find(filter)
+    const rawMatches = await JobMatch.find(filter)
       .populate('jobId')
       .sort({ matchScore: -1 })
       .limit(50);
+
+    const plainMatches: Array<Record<string, any>> = rawMatches.map((m) =>
+      typeof m.toObject === 'function' ? m.toObject() : { ...m }
+    );
+    const populatedJobs: Array<Record<string, any>> = plainMatches
+      .map((m) => m.jobId as Record<string, any>)
+      .filter((j) => j && typeof j === 'object' && typeof j.title === 'string');
+    const enrichedJobs = await attachCompanyCareerUrlsToJobs(populatedJobs);
+    const jobById = new Map<string, any>();
+    for (const j of enrichedJobs) {
+      if (j._id) jobById.set(String(j._id), j);
+    }
+    const matches = plainMatches.map((m) => {
+      const jobObj = m.jobId as Record<string, any> | undefined;
+      return {
+        ...m,
+        jobId:
+          jobObj && typeof jobObj === 'object' && jobObj._id
+            ? jobById.get(String(jobObj._id)) || jobObj
+            : m.jobId,
+      };
+    });
 
     res.json({
       success: true,

@@ -24,10 +24,13 @@ export const DEFAULT_DEV_ENCRYPTION_KEY =
   '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
 const rawMongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/hirvanta';
-const sanitizedMongoUri = rawMongoUri.replace(/\/([^/?]+)(\?|$)/, (_match, dbName, suffix) => {
-  const cleanDb = dbName.trim().replace(/\s+|%20/g, '_').toLowerCase();
-  return `/${cleanDb}${suffix}`;
-});
+const sanitizedMongoUri = rawMongoUri.replace(
+  /^(mongodb(?:\+srv)?:\/\/[^/]+\/)([^/?]+)(\?|$)/i,
+  (_match, prefix, dbName, suffix) => {
+    const cleanDb = dbName.trim().replace(/\s+|%20/g, '_').toLowerCase();
+    return `${prefix}${cleanDb}${suffix}`;
+  }
+);
 
 export const config = {
   env: process.env.NODE_ENV || 'development',

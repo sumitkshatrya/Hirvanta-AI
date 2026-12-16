@@ -45,6 +45,15 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
     }
   }, [application]);
 
+  useEffect(() => {
+    if (!application) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [application, onClose]);
+
   if (!application) return null;
 
   const targetJob = job || (typeof application.jobId === 'object' ? application.jobId : null);
@@ -113,6 +122,9 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
   return (
     <div
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="review-modal-title"

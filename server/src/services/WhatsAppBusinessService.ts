@@ -1,6 +1,8 @@
 import axios from 'axios';
 import { config } from '../config';
-import { WhatsAppAccount, IWhatsAppAccountDocument } from '../models/WhatsAppAccount';
+import { WhatsAppAccount } from '../models/WhatsAppAccount';
+import { AutomationSettings } from '../models/AutomationSettings';
+import { CandidateProfile } from '../models/CandidateProfile';
 import { decrypt } from '../utils/crypto';
 import { logger } from '../utils/logger';
 
@@ -28,10 +30,33 @@ export class WhatsAppBusinessService {
     }
 
     // Validate if WhatsApp credentials are configured
-    const token = account?.accessTokenEncrypted
-      ? decrypt(account.accessTokenEncrypted)
-      : config.whatsapp.accessToken;
+    let token = config.whatsapp.accessToken;
+    if (account?.accessTokenEncrypted) {
+      try {
+        token = decrypt(account.accessTokenEncrypted);
+      } catch (decErr: any) {
+        logger.warn(`WhatsApp token decrypt error for user ${userId}: ${decErr.message}`);
+        return {
+          success: false,
+          error: 'Stored WhatsApp access token could not be decrypted. Please reconnect WhatsApp.',
+        };
+      }
+    }
     const phoneId = account?.phoneNumberId || config.whatsapp.phoneNumberId;
+
+    const todayKey = new Date().toISOString().slice(0, 10);
+    if (account) {
+      if (account.lastResetDate !== todayKey) {
+        account.messagesSentToday = 0;
+        account.lastResetDate = todayKey;
+      }
+      if ((account.messagesSentToday || 0) >= (account.dailyQuota || 25)) {
+        return {
+          success: false,
+          error: `Daily WhatsApp quota reached (${account.dailyQuota || 25}).`,
+        };
+      }
+    }
 
     // Optional: CallMeBot Free WhatsApp Gateway Support
     if (config.whatsapp.callMeBotApiKey) {
@@ -136,6 +161,7 @@ export class WhatsAppBusinessService {
 
       if (account) {
         account.messagesSentToday = (account.messagesSentToday || 0) + 1;
+        account.lastResetDate = todayKey;
         await account.save();
       }
 
@@ -199,11 +225,19 @@ export class WhatsAppBusinessService {
         if ((text === 'stop' || text === 'unsubscribe') && from) {
           logger.info(`User ${from} requested WhatsApp communication opt-out.`);
           const digits = from.replace(/[^\d]/g, '');
-          if (digits) {
-            await WhatsAppAccount.updateMany(
-              { businessPhoneNumber: { $regex: `${digits.slice(-10)}$` } },
-              { $set: { isActive: false, verificationError: 'Opted out via STOP webhook command' } }
-            ).catch(() => {});
+          if (digits.length >= 7) {
+            const tailRegex = new RegExp(`${digits.slice(-10)}$`);
+            const profiles = await CandidateProfile.find({ phone: { $regex: tailRegex } })
+              .select('userId')
+              .lean()
+              .catch(() => []);
+            const userIds = profiles.map((p) => p.userId).filter(Boolean);
+            if (userIds.length > 0) {
+              await AutomationSettings.updateMany(
+                { userId: { $in: userIds } },
+                { $set: { sendWhatsAppAlerts: false } }
+              ).catch(() => {});
+            }
           }
         }
       }

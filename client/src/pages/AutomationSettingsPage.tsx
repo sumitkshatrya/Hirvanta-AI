@@ -354,7 +354,7 @@ export const AutomationSettingsPage: React.FC = () => {
                       },
                     });
                   }}
-                  className="w-full h-8 px-2 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+                  className="w-full h-8 px-2 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
                 />
               </div>
               <div>
@@ -374,7 +374,7 @@ export const AutomationSettingsPage: React.FC = () => {
                       },
                     });
                   }}
-                  className="w-full h-8 px-2 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+                  className="w-full h-8 px-2 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
                 />
               </div>
               <div>
@@ -388,7 +388,7 @@ export const AutomationSettingsPage: React.FC = () => {
                       workingHours: { ...(settings.workingHours || {}), timezone: e.target.value },
                     })
                   }
-                  className="w-full h-8 px-2 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+                  className="w-full h-8 px-2 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
                 />
               </div>
             </div>
@@ -411,7 +411,7 @@ export const AutomationSettingsPage: React.FC = () => {
                 value={settings.notificationEmail || ''}
                 onChange={(e) => setSettings({ ...settings, notificationEmail: e.target.value })}
                 placeholder="your-email@domain.com"
-                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white font-mono text-xs"
+                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white font-mono text-xs"
               />
             </div>
           </div>

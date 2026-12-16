@@ -16,6 +16,7 @@ import { User } from '../models/User';
 import { PLAN_CATALOG } from './BillingService';
 import { config } from '../config';
 import { decrypt, hashString } from '../utils/crypto';
+import { validateSafeExternalUrl } from '../utils/network';
 import { logger } from '../utils/logger';
 import { IExecutionLogEntry, SubmissionMethod } from '@hirvanta/shared';
 
@@ -398,8 +399,23 @@ export class PlaywrightBrowserAdapter implements ISubmissionAdapter {
       'wellfound.com',
     ];
 
-    if (restrictedDomains.some((d) => url.includes(d))) {
-      const reason = `Domain (${new URL(job.applicationUrl).hostname}) enforces strict anti-bot/authenticated session controls. Automated submission is prohibited to protect candidate account.`;
+    const urlCheck = await validateSafeExternalUrl(job.applicationUrl, {
+      allowLoopbackInTest: true,
+      resolveDns: true,
+    });
+    if (!urlCheck.safe) {
+      const reason = urlCheck.reason || 'Unsafe or restricted application URL blocked.';
+      logs.push(logEntry('error', 'ssrf_guard', reason));
+      return {
+        success: false,
+        failureReason: reason,
+        logs,
+      };
+    }
+
+    const hostname = urlCheck.parsed?.hostname.toLowerCase() || '';
+    if (restrictedDomains.some((d) => hostname === d || hostname.endsWith(`.${d}`))) {
+      const reason = `Domain (${hostname}) enforces strict anti-bot/authenticated session controls. Automated submission is prohibited to protect candidate account.`;
       logs.push(logEntry('warn', 'policy_guard', reason));
       return {
         success: false,
@@ -874,16 +890,14 @@ export class ApplicationSubmissionService {
       return { available: false, reason: 'Job is already marked expired.' };
     }
 
-    let hostname = '';
-    try {
-      const parsed = new URL(job.applicationUrl);
-      hostname = parsed.hostname.toLowerCase();
-      if (!['http:', 'https:'].includes(parsed.protocol)) {
-        return { available: false, reason: 'Invalid non-HTTP job application URL.' };
-      }
-    } catch {
-      return { available: false, reason: 'Malformed job application URL.' };
+    const urlCheck = await validateSafeExternalUrl(job.applicationUrl, {
+      allowLoopbackInTest: true,
+      resolveDns: true,
+    });
+    if (!urlCheck.safe || !urlCheck.parsed) {
+      return { available: false, reason: urlCheck.reason || 'Restricted or malformed job application URL.' };
     }
+    const hostname = urlCheck.parsed.hostname.toLowerCase();
 
     if (hostname === '127.0.0.1' || hostname === 'localhost' || hostname.endsWith('.local')) {
       return { available: true, statusCode: 200 };
@@ -894,11 +908,27 @@ export class ApplicationSubmissionService {
     }
 
     try {
-      const resp = await axios.head(job.applicationUrl, {
-        timeout: 4500,
-        maxRedirects: 3,
-        validateStatus: () => true,
-      });
+      let currentUrl = job.applicationUrl;
+      let resp: any;
+      for (let hop = 0; hop <= 3; hop++) {
+        const hopCheck = await validateSafeExternalUrl(currentUrl, {
+          allowLoopbackInTest: true,
+          resolveDns: true,
+        });
+        if (!hopCheck.safe) {
+          return { available: false, reason: hopCheck.reason || 'Restricted redirect URL blocked.' };
+        }
+        resp = await axios.head(currentUrl, {
+          timeout: 4500,
+          maxRedirects: 0,
+          validateStatus: () => true,
+        });
+        if (resp.status >= 300 && resp.status < 400 && resp.headers?.location) {
+          currentUrl = new URL(resp.headers.location, currentUrl).toString();
+          continue;
+        }
+        break;
+      }
 
       if (resp.status === 404 || resp.status === 410) {
         await Job.updateOne(
@@ -1128,10 +1158,10 @@ export class ApplicationSubmissionService {
         $set: {
           status: 'submitting',
           submittingStartedAt: new Date(),
-          lastAttemptAt: new Date(),
+          ...(options.dryRun ? {} : { lastAttemptAt: new Date() }),
           ...(options.idempotencyKey ? { submissionIdempotencyKey: options.idempotencyKey } : {}),
         },
-        $inc: { attemptCount: 1 },
+        ...(options.dryRun ? {} : { $inc: { attemptCount: 1 } }),
         $push: {
           timeline: {
             status: 'submitting',

@@ -114,6 +114,14 @@ export const PLAN_CATALOG: Record<'free' | 'starter' | 'pro' | 'premium', PlanDe
   },
 };
 
+export function resolvePlanForTier(tier?: string | null): PlanDefinition {
+  const key = (tier || 'free').toLowerCase();
+  if (key === 'enterprise' || key === 'custom') {
+    return PLAN_CATALOG.premium;
+  }
+  return PLAN_CATALOG[key as keyof typeof PLAN_CATALOG] || PLAN_CATALOG.free;
+}
+
 export class BillingService {
   private static instance: BillingService;
 
@@ -165,8 +173,7 @@ export class BillingService {
       UsageEvent.countDocuments({ userId, createdAt: { $gte: startOfDay } }),
     ]);
 
-    const tierKey = (subscription?.tier || user?.subscriptionTier || 'free') as keyof typeof PLAN_CATALOG;
-    const plan = PLAN_CATALOG[tierKey] || PLAN_CATALOG.free;
+    const plan = resolvePlanForTier(subscription?.tier || user?.subscriptionTier);
     const aiCreditsUsedToday = agentRunsToday.reduce((sum, r) => sum + (r.costCreditsUsed || 0), 0);
 
     return {
@@ -180,7 +187,10 @@ export class BillingService {
       },
       usage: {
         applicationsToday: appsToday,
-        dailyApplicationLimit: settings?.dailyApplicationLimit || plan.limits.maxDailyApplications,
+        dailyApplicationLimit: Math.min(
+          settings?.dailyApplicationLimit || plan.limits.maxDailyApplications,
+          plan.limits.maxDailyApplications
+        ),
         aiCreditsUsedToday,
         aiCreditsPerDay: plan.limits.aiCreditsPerDay,
         aiCreditsRemaining: Math.max(0, plan.limits.aiCreditsPerDay - aiCreditsUsedToday),

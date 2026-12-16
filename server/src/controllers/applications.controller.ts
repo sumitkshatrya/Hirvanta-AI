@@ -11,11 +11,52 @@ import { ResumeVersion } from '../models/ResumeVersion';
 import { ApplicationGenerationService } from '../services/ApplicationGenerationService';
 import { ApplicationSubmissionService } from '../services/ApplicationSubmissionService';
 import { hashString } from '../utils/crypto';
+import { enrichApplicationDocuments } from '../utils/jobEnrichment';
 import { logAuditEvent } from '../middleware/audit';
 import { APPLICATION_STATUSES, ApplicationStatus } from '@hirvanta/shared';
 
 const generationService = new ApplicationGenerationService();
 const submissionService = new ApplicationSubmissionService();
+
+async function upsertApprovedSnapshot(
+  req: AuthenticatedRequest,
+  application: any
+): Promise<void> {
+  const [profile, resume] = await Promise.all([
+    CandidateProfile.findOne({ userId: req.userId }).lean().catch(() => null),
+    application.tailoredResumeId
+      ? ResumeVersion.findById(application.tailoredResumeId).lean().catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  await ApprovedSnapshot.findOneAndUpdate(
+    { userId: req.userId, applicationId: application._id },
+    {
+      $setOnInsert: {
+        userId: req.userId,
+        organizationId: req.organizationId,
+        applicationId: application._id,
+        jobId: application.jobId,
+      },
+      $set: {
+        candidateProfileSnapshot: profile || { userId: req.userId },
+        resumeSnapshot: resume || {
+          tailoredResumeContent: application.tailoredResumeContent || '',
+        },
+        coverLetterSnapshot: application.coverLetter || '',
+        answersSnapshot: (application.answers || []).map((a: any) => ({
+          question: a.question,
+          answer: a.answer,
+        })),
+        consentGiven: true,
+        consentTimestamp: new Date(),
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'],
+      },
+    },
+    { upsert: true }
+  );
+}
 
 const GenerateApplicationBodySchema = z.object({
   jobId: z.string().refine((val) => mongoose.Types.ObjectId.isValid(val), 'Invalid jobId'),
@@ -52,25 +93,64 @@ const UpdatePackageSchema = z.object({
 const UpdateStatusSchema = z.object({
   status: z.enum(APPLICATION_STATUSES),
   notes: z.string().max(1000).optional(),
+  offerDetails: z
+    .object({
+      compensation: z.string().max(300).optional(),
+      summary: z.string().max(1500).optional(),
+      nextSteps: z.string().max(500).optional(),
+      recruiterEmail: z.string().max(200).optional(),
+      emailSubject: z.string().max(300).optional(),
+    })
+    .optional(),
+  rejectionDetails: z
+    .object({
+      reason: z.string().max(1000).optional(),
+      feedback: z.string().max(1500).optional(),
+      recruiterEmail: z.string().max(200).optional(),
+      emailSubject: z.string().max(300).optional(),
+    })
+    .optional(),
 });
+
+const STATUS_GROUP_MAP: Record<string, ApplicationStatus[]> = {
+  submitted: ['applied', 'under_review', 'interview', 'offer', 'rejected'],
+  awaiting_response: ['applied', 'under_review'],
+  outcomes: ['interview', 'offer', 'rejected'],
+  manual_handoff: ['manual_handoff', 'failed'],
+};
 
 export class ApplicationsController {
   public static async listApplications(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const rawStatus = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const rawStatus = typeof req.query.status === 'string' ? req.query.status.trim() : undefined;
+    const rawGroup = typeof req.query.group === 'string' ? req.query.group.trim() : undefined;
     const filter: Record<string, any> = { userId: req.userId };
 
-    if (rawStatus) {
-      if (!(APPLICATION_STATUSES as readonly string[]).includes(rawStatus)) {
+    if (rawGroup && STATUS_GROUP_MAP[rawGroup]) {
+      filter.status = { $in: STATUS_GROUP_MAP[rawGroup] };
+    } else if (rawStatus) {
+      const requestedStatuses = rawStatus
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const invalid = requestedStatuses.find(
+        (s) => !(APPLICATION_STATUSES as readonly string[]).includes(s)
+      );
+      if (invalid || requestedStatuses.length === 0) {
         res.status(400).json({ success: false, message: 'Invalid application status filter' });
         return;
       }
-      filter.status = rawStatus as ApplicationStatus;
+      filter.status =
+        requestedStatuses.length === 1
+          ? (requestedStatuses[0] as ApplicationStatus)
+          : { $in: requestedStatuses as ApplicationStatus[] };
     }
 
-    const applications = await Application.find(filter)
+    const rawApplications = await Application.find(filter)
       .populate('jobId')
       .populate('tailoredResumeId')
       .sort({ updatedAt: -1 });
+
+    const applications = await enrichApplicationDocuments(rawApplications, req.userId);
 
     res.json({ success: true, applications });
   }
@@ -81,17 +161,19 @@ export class ApplicationsController {
       return;
     }
 
-    const application = await Application.findOne({
+    const rawApplication = await Application.findOne({
       _id: req.params.id,
       userId: req.userId,
     })
       .populate('jobId')
       .populate('tailoredResumeId');
 
-    if (!application) {
+    if (!rawApplication) {
       res.status(404).json({ success: false, message: 'Application not found' });
       return;
     }
+
+    const [application] = await enrichApplicationDocuments([rawApplication], req.userId);
 
     res.json({ success: true, application });
   }
@@ -170,26 +252,7 @@ export class ApplicationsController {
         notes: 'Candidate reviewed and approved application package for submission.',
       });
 
-      await ApprovedSnapshot.findOneAndUpdate(
-        { userId: req.userId, applicationId: application._id },
-        {
-          $setOnInsert: {
-            userId: req.userId,
-            organizationId: req.organizationId,
-            applicationId: application._id,
-            jobId: application.jobId,
-          },
-          $set: {
-            coverLetterSnapshot: application.coverLetter,
-            answersSnapshot: application.answers.map((a) => ({ question: a.question, answer: a.answer })),
-            consentGiven: true,
-            consentTimestamp: new Date(),
-            ipAddress: req.ip,
-            userAgent: req.headers['user-agent'],
-          },
-        },
-        { upsert: true }
-      );
+      await upsertApprovedSnapshot(req, application);
     }
 
     await application.save();
@@ -239,33 +302,32 @@ export class ApplicationsController {
       application.approvedByUser = true;
       application.approvedAt = new Date();
       await application.save();
-      await ApprovedSnapshot.findOneAndUpdate(
-        { userId: req.userId, applicationId: application._id },
-        {
-          $setOnInsert: {
-            userId: req.userId,
-            organizationId: req.organizationId,
-            applicationId: application._id,
-            jobId: application.jobId,
-            coverLetterSnapshot: application.coverLetter,
-            answersSnapshot: (application.answers || []).map((a) => ({ question: a.question, answer: a.answer })),
-          },
-          $set: {
-            consentGiven: true,
-            consentTimestamp: new Date(),
-            ipAddress: req.ip,
-            userAgent: req.headers['user-agent'],
-          },
-        },
-        { upsert: true }
-      );
+      await upsertApprovedSnapshot(req, application);
     }
 
-    const submitted = await submissionService.submitApplication(application._id.toString(), {
-      dryRun,
-      forceRetry,
-      idempotencyKey,
-    });
+    let submitted;
+    try {
+      submitted = await submissionService.submitApplication(application._id.toString(), {
+        dryRun,
+        forceRetry,
+        idempotencyKey,
+      });
+    } catch (err: any) {
+      const msg = err?.message || 'Submission failed';
+      const mappedStatus =
+        err?.statusCode ||
+        (/already|in progress|concurrent|idempotency/i.test(msg)
+          ? 409
+          : /daily.*limit|quota|rate limit/i.test(msg)
+          ? 429
+          : /not found/i.test(msg)
+          ? 404
+          : /approval|eligible|expired|invalid/i.test(msg)
+          ? 400
+          : 500);
+      res.status(mappedStatus).json({ success: false, message: msg });
+      return;
+    }
 
     await logAuditEvent(
       req,
@@ -356,12 +418,12 @@ export class ApplicationsController {
       return;
     }
 
-    const { status, notes } = UpdateStatusSchema.parse(req.body);
+    const { status, notes, offerDetails, rejectionDetails } = UpdateStatusSchema.parse(req.body);
 
     const application = await Application.findOne({
       _id: req.params.id,
       userId: req.userId,
-    });
+    }).populate('jobId');
 
     if (!application) {
       res.status(404).json({ success: false, message: 'Application not found' });
@@ -377,6 +439,24 @@ export class ApplicationsController {
     }
 
     application.status = status;
+    const companyName = (application as any).jobId?.company;
+    if (status === 'offer' && offerDetails) {
+      application.offerDetails = {
+        companyName,
+        ...offerDetails,
+        receivedAt: new Date(),
+      };
+    }
+    if (status === 'rejected' && rejectionDetails) {
+      application.rejectionDetails = {
+        companyName,
+        ...rejectionDetails,
+        receivedAt: new Date(),
+      };
+    }
+    if (notes) {
+      application.notes = notes;
+    }
     application.timeline.push({
       status,
       changedAt: new Date(),
@@ -384,8 +464,9 @@ export class ApplicationsController {
     });
 
     await application.save();
+    const [enriched] = await enrichApplicationDocuments([application], req.userId);
 
-    res.json({ success: true, message: 'Status updated', application });
+    res.json({ success: true, message: 'Status updated', application: enriched || application });
   }
 
   public static async getHandoffQueue(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -502,8 +583,16 @@ export class ApplicationsController {
     const payload = schema.parse(req.body);
     let application = null;
 
-    if (payload.applicationId && mongoose.Types.ObjectId.isValid(payload.applicationId)) {
+    if (payload.applicationId !== undefined) {
+      if (!mongoose.Types.ObjectId.isValid(payload.applicationId)) {
+        res.status(400).json({ success: false, message: 'Invalid applicationId' });
+        return;
+      }
       application = await Application.findOne({ _id: payload.applicationId, userId: req.userId });
+      if (!application) {
+        res.status(404).json({ success: false, message: 'Application not found for this user' });
+        return;
+      }
     } else {
       const matchingJob = await Job.findOne({ applicationUrl: payload.jobUrl });
       if (matchingJob) {

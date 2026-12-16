@@ -87,6 +87,19 @@ export const BillingPage: React.FC = () => {
   const usage = summary?.usage;
   const razorpayConfigured = Boolean(summary?.razorpay?.configured);
 
+  const loadRazorpayScript = (): Promise<boolean> => {
+    if (typeof window === 'undefined') return Promise.resolve(false);
+    if ((window as any).Razorpay) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
   const handlePlanSelect = async (tier: string) => {
     setBusyTier(tier);
     setCheckoutFeedback(null);
@@ -102,7 +115,36 @@ export const BillingPage: React.FC = () => {
             'Razorpay credentials are not configured; paid checkout is transparently disabled until keys are added.'
         );
       } else if (res.data?.orderId) {
-        setCheckoutFeedback(`Razorpay checkout order created: ${res.data.orderId} (INR ${res.data.amountPaise / 100}).`);
+        const loaded = await loadRazorpayScript();
+        if (!loaded || !(window as any).Razorpay) {
+          setCheckoutFeedback(
+            `Razorpay checkout order created (${res.data.orderId}), but Razorpay checkout.js could not be loaded in this browser.`
+          );
+          return;
+        }
+        const rzp = new (window as any).Razorpay({
+          key: res.data.keyId,
+          amount: res.data.amountPaise,
+          currency: res.data.currency || 'INR',
+          order_id: res.data.orderId,
+          name: 'Hirvanta AI',
+          description: `${tier.toUpperCase()} Subscription`,
+          prefill: {
+            name: user?.fullName || '',
+            email: user?.email || '',
+          },
+          handler: async () => {
+            setCheckoutFeedback(
+              `Payment received for ${tier.toUpperCase()} plan (Order ${res.data.orderId}). Refreshing subscription status...`
+            );
+            await checkAuth();
+            await loadBilling();
+          },
+        });
+        rzp.on('payment.failed', (resp: any) => {
+          setCheckoutFeedback(resp?.error?.description || 'Razorpay payment failed or was cancelled.');
+        });
+        rzp.open();
       }
     } catch (err: any) {
       setCheckoutFeedback(err?.response?.data?.message || 'Unable to process plan request.');

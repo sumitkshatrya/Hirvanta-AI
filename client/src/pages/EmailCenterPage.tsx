@@ -43,6 +43,15 @@ export const EmailCenterPage: React.FC = () => {
     loadEmailCenter();
   }, []);
 
+  useEffect(() => {
+    if (!showConnectModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowConnectModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showConnectModal]);
+
   const handleSyncGmail = async () => {
     setSyncing(true);
     setNotice(null);
@@ -207,20 +216,20 @@ export const EmailCenterPage: React.FC = () => {
             value={previewInput.senderEmail}
             onChange={(e) => setPreviewInput({ ...previewInput, senderEmail: e.target.value })}
             placeholder="Sender email"
-            className="h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+            className="h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
           />
           <input
             type="text"
             value={previewInput.subject}
             onChange={(e) => setPreviewInput({ ...previewInput, subject: e.target.value })}
             placeholder="Subject"
-            className="h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+            className="h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
           />
           <textarea
             rows={3}
             value={previewInput.body}
             onChange={(e) => setPreviewInput({ ...previewInput, body: e.target.value })}
-            className="sm:col-span-2 p-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+            className="sm:col-span-2 p-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
           />
         </div>
         <button
@@ -261,7 +270,12 @@ export const EmailCenterPage: React.FC = () => {
 
       {/* Connect SMTP Modal */}
       {showConnectModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowConnectModal(false);
+          }}
+        >
           <div className="surface-panel bg-[#0f131d] border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h3 className="font-bold text-sm text-adaptive text-white">Verify & Connect SMTP Account</h3>
@@ -276,7 +290,7 @@ export const EmailCenterPage: React.FC = () => {
                 value={smtpForm.emailAddress}
                 onChange={(e) => setSmtpForm({ ...smtpForm, emailAddress: e.target.value })}
                 placeholder="Email address"
-                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
               />
               <div className="grid grid-cols-2 gap-2">
                 <input
@@ -285,7 +299,7 @@ export const EmailCenterPage: React.FC = () => {
                   value={smtpForm.host}
                   onChange={(e) => setSmtpForm({ ...smtpForm, host: e.target.value })}
                   placeholder="smtp.gmail.com"
-                  className="h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+                  className="h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
                 />
                 <input
                   type="number"
@@ -297,7 +311,7 @@ export const EmailCenterPage: React.FC = () => {
                     const parsed = parseInt(e.target.value, 10);
                     setSmtpForm({ ...smtpForm, port: Number.isNaN(parsed) ? 0 : parsed });
                   }}
-                  className="h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+                  className="h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
                 />
               </div>
               <input
@@ -306,7 +320,7 @@ export const EmailCenterPage: React.FC = () => {
                 value={smtpForm.user}
                 onChange={(e) => setSmtpForm({ ...smtpForm, user: e.target.value })}
                 placeholder="SMTP username"
-                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
               />
               <input
                 type="password"
@@ -314,7 +328,7 @@ export const EmailCenterPage: React.FC = () => {
                 value={smtpForm.pass}
                 onChange={(e) => setSmtpForm({ ...smtpForm, pass: e.target.value })}
                 placeholder="App password"
-                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
               />
               <div className="flex justify-end gap-2 pt-2">
                 <button

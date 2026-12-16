@@ -33,13 +33,20 @@ async function bootstrap() {
     logger.info(`🚀 Hirvanta AI REST Server running on port ${config.port} (${config.env})`);
   });
 
+  let listenRetries = 0;
   server.on('error', (err: any) => {
     if (err.code === 'EADDRINUSE') {
-      logger.error(`Port ${config.port} is currently busy (EADDRINUSE). Waiting for port release...`);
+      listenRetries += 1;
+      if (listenRetries > 3) {
+        logger.error(`Port ${config.port} remained busy after 3 retries. Exiting.`);
+        process.exit(1);
+        return;
+      }
+      logger.error(`Port ${config.port} is currently busy (EADDRINUSE). Waiting for port release (attempt ${listenRetries}/3)...`);
       setTimeout(() => {
         try {
           server.close();
-          server.listen(config.port);
+          server.listen(config.port, '0.0.0.0');
         } catch {
           // Ignore
         }

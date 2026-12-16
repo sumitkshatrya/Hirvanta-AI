@@ -36,8 +36,19 @@ export const errorHandler = (
     return;
   }
 
-  const statusCode = err.statusCode || err.status || 500;
-  const message = err.message || 'Internal server error';
+  if (err?.code === 11000) {
+    res.status(409).json({
+      success: false,
+      message: 'A conflicting record already exists.',
+    });
+    return;
+  }
+
+  const isUpstreamAxios = Boolean(err?.isAxiosError);
+  const statusCode = isUpstreamAxios ? 502 : err.statusCode || err.status || 500;
+  const message = isUpstreamAxios
+    ? 'Upstream service request failed'
+    : err.message || 'Internal server error';
 
   res.status(statusCode).json({
     success: false,

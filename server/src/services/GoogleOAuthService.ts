@@ -70,24 +70,27 @@ export class GoogleOAuthService {
     if (!emailAddress) {
       throw new Error('Could not retrieve email address from Google OAuth profile.');
     }
+    if (!stateUserId) {
+      throw new Error('Missing user state in Google OAuth callback.');
+    }
 
     const accessTokenEncrypted = tokens.access_token ? encrypt(tokens.access_token) : undefined;
     const refreshTokenEncrypted = tokens.refresh_token ? encrypt(tokens.refresh_token) : undefined;
     const tokenExpiresAt = tokens.expiry_date ? new Date(tokens.expiry_date) : undefined;
 
-    // Upsert into EmailAccount collection
+    // Upsert into EmailAccount collection scoped strictly to stateUserId
     const account = await EmailAccount.findOneAndUpdate(
       {
-        ...(stateUserId ? { userId: stateUserId } : {}),
+        userId: stateUserId,
         emailAddress: emailAddress.toLowerCase().trim(),
       },
       {
-        ...(stateUserId ? { userId: stateUserId } : {}),
+        userId: stateUserId,
         provider: 'gmail',
         emailAddress: emailAddress.toLowerCase().trim(),
-        accessTokenEncrypted,
+        ...(accessTokenEncrypted ? { accessTokenEncrypted } : {}),
         ...(refreshTokenEncrypted ? { refreshTokenEncrypted } : {}),
-        tokenExpiresAt,
+        ...(tokenExpiresAt ? { tokenExpiresAt } : {}),
         isVerified: true,
         isActive: true,
         isPrimary: true,
@@ -159,21 +162,37 @@ export class GoogleOAuthService {
       fromName?: string;
     }
   ): Promise<{ messageId: string; threadId?: string }> {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    if (account.lastResetDate !== todayKey) {
+      account.emailsSentToday = 0;
+      account.lastResetDate = todayKey;
+    }
+    if ((account.emailsSentToday || 0) >= (account.dailyQuota || 50)) {
+      throw new Error(`Daily Gmail sending quota reached (${account.dailyQuota || 50}).`);
+    }
+
     const authClient = await this.getAuthenticatedClient(account);
     const gmail = google.gmail({ version: 'v1', auth: authClient });
 
-    const senderDisplay = options.fromName ? `"${options.fromName}" <${account.emailAddress}>` : account.emailAddress;
+    const sanitizeHeader = (v: string) => v.replace(/[\r\n]+/g, ' ').trim();
+    const safeFromName = options.fromName ? sanitizeHeader(options.fromName).replace(/"/g, '') : '';
+    const safeTo = sanitizeHeader(options.to);
+    const safeSubject = sanitizeHeader(options.subject);
+    const senderDisplay = safeFromName ? `"${safeFromName}" <${account.emailAddress}>` : account.emailAddress;
 
-    const utf8Subject = `=?utf-8?B?${Buffer.from(options.subject).toString('base64')}?=`;
+    const utf8Subject = `=?utf-8?B?${Buffer.from(safeSubject, 'utf8').toString('base64')}?=`;
+    const bodyBase64 = Buffer.from(options.body || '', 'utf8')
+      .toString('base64')
+      .replace(/(.{76})/g, '$1\r\n');
     const messageParts = [
       `From: ${senderDisplay}`,
-      `To: ${options.to}`,
+      `To: ${safeTo}`,
       `Subject: ${utf8Subject}`,
       'MIME-Version: 1.0',
       'Content-Type: text/plain; charset=utf-8',
-      'Content-Transfer-Encoding: 7bit',
+      'Content-Transfer-Encoding: base64',
       '',
-      options.body,
+      bodyBase64,
     ];
     const message = messageParts.join('\r\n');
 
@@ -190,10 +209,11 @@ export class GoogleOAuthService {
       },
     });
 
-    logger.info(`Email sent via Gmail API to ${options.to} (Message ID: ${res.data.id})`);
+    logger.info(`Email sent via Gmail API to ${safeTo} (Message ID: ${res.data.id})`);
 
     // Increment daily usage
     account.emailsSentToday = (account.emailsSentToday || 0) + 1;
+    account.lastResetDate = todayKey;
     await account.save();
 
     return {

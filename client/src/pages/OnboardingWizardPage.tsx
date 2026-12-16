@@ -101,6 +101,7 @@ export const OnboardingWizardPage: React.FC = () => {
 
   const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     const formData = new FormData();
@@ -111,10 +112,13 @@ export const OnboardingWizardPage: React.FC = () => {
       const res = await api.post('/profile/upload-resume', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      if (res.data.extractedProfile) {
+      const merged = res.data.profile || res.data.extractedProfile;
+      if (merged) {
         setParsedProfile((prev: any) => ({
           ...prev,
-          ...res.data.extractedProfile,
+          ...merged,
+          fullName: merged.fullName || prev.fullName || user?.fullName || 'Candidate',
+          email: merged.email || prev.email || user?.email || '',
           preferences: prev.preferences,
         }));
       }
@@ -183,19 +187,26 @@ export const OnboardingWizardPage: React.FC = () => {
 
   const addAchievementBullet = (jobIndex: number) => {
     const updated = [...parsedProfile.workHistory];
-    updated[jobIndex].achievements = [...(updated[jobIndex].achievements || []), ''];
+    updated[jobIndex] = {
+      ...updated[jobIndex],
+      achievements: [...(updated[jobIndex].achievements || []), ''],
+    };
     setParsedProfile({ ...parsedProfile, workHistory: updated });
   };
 
   const updateAchievementBullet = (jobIndex: number, bulletIndex: number, value: string) => {
     const updated = [...parsedProfile.workHistory];
-    updated[jobIndex].achievements[bulletIndex] = value;
+    const nextAchievements = [...(updated[jobIndex].achievements || [])];
+    nextAchievements[bulletIndex] = value;
+    updated[jobIndex] = { ...updated[jobIndex], achievements: nextAchievements };
     setParsedProfile({ ...parsedProfile, workHistory: updated });
   };
 
   const removeAchievementBullet = (jobIndex: number, bulletIndex: number) => {
     const updated = [...parsedProfile.workHistory];
-    updated[jobIndex].achievements.splice(bulletIndex, 1);
+    const nextAchievements = [...(updated[jobIndex].achievements || [])];
+    nextAchievements.splice(bulletIndex, 1);
+    updated[jobIndex] = { ...updated[jobIndex], achievements: nextAchievements };
     setParsedProfile({ ...parsedProfile, workHistory: updated });
   };
 
@@ -615,8 +626,12 @@ export const OnboardingWizardPage: React.FC = () => {
                       type="number"
                       min={0}
                       max={50}
+                      step="0.5"
                       value={parsedProfile.yearsOfExperience}
-                      onChange={(e) => setParsedProfile({ ...parsedProfile, yearsOfExperience: parseInt(e.target.value, 10) || 0 })}
+                      onChange={(e) => {
+                        const parsed = parseFloat(e.target.value);
+                        setParsedProfile({ ...parsedProfile, yearsOfExperience: Number.isNaN(parsed) ? 0 : Math.max(0, parsed) });
+                      }}
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200 focus:border-blue-500 focus:outline-none"
                     />
                   </div>

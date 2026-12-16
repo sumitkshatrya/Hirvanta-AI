@@ -1,11 +1,17 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
+import { z } from 'zod';
 import { config } from '../config';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { RecruiterContact } from '../models/RecruiterContact';
 import { OutreachMessage } from '../models/OutreachMessage';
 import { RecruiterOutreachService } from '../services/RecruiterOutreachService';
+
+const DiscoverContactsSchema = z.object({
+  company: z.string().trim().min(1, 'Company name is required'),
+  jobTitle: z.string().trim().optional(),
+});
 
 const recruiterService = new RecruiterOutreachService();
 
@@ -16,12 +22,7 @@ export class RecruiterController {
   }
 
   public static async discoverContacts(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const { company, jobTitle } = req.body;
-
-    if (!company) {
-      res.status(400).json({ success: false, message: 'Company name is required' });
-      return;
-    }
+    const { company, jobTitle } = DiscoverContactsSchema.parse(req.body);
 
     const contacts = await recruiterService.discoverRecruiterContacts(
       req.userId!,

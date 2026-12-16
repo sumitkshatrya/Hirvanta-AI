@@ -338,7 +338,7 @@ export class AgentOrchestratorService {
     const result: AgentRunResult = {
       agentName: 'ResumeIntelligenceAgent',
       success: true,
-      summary: `Extracted profile (${parsed.skills.length} skills, ${parsed.workHistory.length} roles).`,
+      summary: `Extracted profile (${(parsed.skills || []).length} skills, ${(parsed.workHistory || []).length} roles).`,
       data: { completeness: parsed.completeness },
       durationMs: Date.now() - start,
     };

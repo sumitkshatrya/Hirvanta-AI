@@ -537,13 +537,15 @@ export class AutonomousHunterService {
                   });
                 }
               } else {
-                // Generate draft package ready for user approval
+                // Generate draft package ready for user approval and count against cycle allowance
                 await this.generationService.generateApplicationPackage(
                   profile,
                   job,
                   submissionMethod,
                   { approved: false }
                 );
+                appliedJobIdSet.add(job._id.toString());
+                candidateRemainingAllowance--;
               }
             }
           }

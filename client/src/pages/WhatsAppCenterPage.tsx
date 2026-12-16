@@ -182,7 +182,7 @@ export const WhatsAppCenterPage: React.FC = () => {
             value={testPhone}
             onChange={(e) => setTestPhone(e.target.value)}
             placeholder="E.164 Phone e.g. +14155551234"
-            className="w-full sm:w-64 h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+            className="w-full sm:w-64 h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-xs text-adaptive text-white"
           />
           <button
             onClick={handleSendTest}
@@ -196,7 +196,16 @@ export const WhatsAppCenterPage: React.FC = () => {
       </div>
 
       {showConfig && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowConfig(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setShowConfig(false);
+          }}
+          tabIndex={-1}
+        >
           <div className="surface-panel bg-[#0f131d] border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h3 className="font-bold text-sm text-adaptive text-white">Verify Meta WhatsApp Cloud API</h3>
@@ -211,7 +220,7 @@ export const WhatsAppCenterPage: React.FC = () => {
                 value={configForm.phoneNumberId}
                 onChange={(e) => setConfigForm({ ...configForm, phoneNumberId: e.target.value })}
                 placeholder="Meta Phone Number ID"
-                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
               />
               <input
                 type="text"
@@ -219,7 +228,7 @@ export const WhatsAppCenterPage: React.FC = () => {
                 value={configForm.wabaId}
                 onChange={(e) => setConfigForm({ ...configForm, wabaId: e.target.value })}
                 placeholder="WhatsApp Business Account ID (WABA ID)"
-                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
               />
               <input
                 type="text"
@@ -227,7 +236,7 @@ export const WhatsAppCenterPage: React.FC = () => {
                 value={configForm.businessPhoneNumber}
                 onChange={(e) => setConfigForm({ ...configForm, businessPhoneNumber: e.target.value })}
                 placeholder="Business Phone Number"
-                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
               />
               <input
                 type="password"
@@ -235,7 +244,7 @@ export const WhatsAppCenterPage: React.FC = () => {
                 value={configForm.accessToken}
                 onChange={(e) => setConfigForm({ ...configForm, accessToken: e.target.value })}
                 placeholder="Meta System User Access Token"
-                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-white"
+                className="w-full h-9 px-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-adaptive text-white"
               />
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowConfig(false)} className="h-8 px-3 text-slate-400">

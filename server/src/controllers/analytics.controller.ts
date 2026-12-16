@@ -6,6 +6,7 @@ import { JobMatch } from '../models/JobMatch';
 import { Application } from '../models/Application';
 import { OutreachMessage } from '../models/OutreachMessage';
 import { Notification } from '../models/Notification';
+import { enrichApplicationDocuments } from '../utils/jobEnrichment';
 import { IDashboardMetrics } from '@hirvanta/shared';
 
 export class AnalyticsController {
@@ -200,10 +201,12 @@ export class AnalyticsController {
       .sort({ createdAt: -1 })
       .limit(20);
 
-    const recentApps = await Application.find({ userId: req.userId })
+    const rawRecentApps = await Application.find({ userId: req.userId })
       .populate('jobId')
       .sort({ updatedAt: -1 })
       .limit(10);
+
+    const recentApps = await enrichApplicationDocuments(rawRecentApps, req.userId);
 
     res.json({
       success: true,

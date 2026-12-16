@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
+import { z } from 'zod';
 import { Job } from '../models/Job';
 import { AutomationSettings } from '../models/AutomationSettings';
 import { CandidateProfile } from '../models/CandidateProfile';
@@ -8,11 +9,16 @@ import { Application } from '../models/Application';
 import { JobSourceHealth } from '../models/JobSourceHealth';
 import { Company } from '../models/Company';
 import { JobSearchPreference } from '../models/JobSearchPreference';
+import { JobVerification } from '../models/JobVerification';
+import { User } from '../models/User';
 import { JobDiscoveryService } from '../services/JobDiscoveryService';
 import { AutonomousHunterService } from '../services/AutonomousHunterService';
 import { QueueService } from '../services/QueueService';
+import { resolvePlanForTier } from '../services/BillingService';
 import { JobQuerySchema, JobSearchPreferenceSchema, QUEUE_NAMES } from '@hirvanta/shared';
 import { AuthenticatedRequest } from '../middleware/auth';
+import { attachCompanyCareerUrlsToJobs } from '../utils/jobEnrichment';
+import { toCompanySlug } from '../utils/companyLinks';
 import { logger } from '../utils/logger';
 
 const discoveryService = new JobDiscoveryService();
@@ -23,7 +29,8 @@ export class JobsController {
   public static async listJobs(req: Request, res: Response): Promise<void> {
     const query = JobQuerySchema.parse(req.query);
 
-    const filter: Record<string, any> = { isExpired: false };
+    const filter: Record<string, any> =
+      query.listingStatus === 'expired' ? { isExpired: true } : { isExpired: false };
     const andClauses: any[] = [];
 
     if (query.query) {
@@ -88,6 +95,36 @@ export class JobsController {
       });
     }
 
+    if (query.experienceYears !== undefined) {
+      const yoe = query.experienceYears;
+      const fallbackLevels =
+        yoe <= 1
+          ? ['fresher', 'internship', 'junior']
+          : yoe <= 4
+          ? ['junior', 'mid']
+          : yoe <= 8
+          ? ['mid', 'senior']
+          : ['senior', 'lead', 'executive'];
+
+      andClauses.push({
+        $or: [
+          ...(yoe <= 1 ? [{ isFresherFriendly: true }] : []),
+          {
+            minExperienceYears: { $lte: yoe },
+            $or: [
+              { maxExperienceYears: { $gte: yoe } },
+              { maxExperienceYears: { $exists: false } },
+              { maxExperienceYears: null },
+            ],
+          },
+          {
+            minExperienceYears: { $exists: false },
+            experienceLevel: { $in: fallbackLevels },
+          },
+        ],
+      });
+    }
+
     if (query.maxExperienceYears !== undefined) {
       andClauses.push({
         $or: [
@@ -117,6 +154,13 @@ export class JobsController {
       filter.employerVerified = true;
     }
 
+    if (query.verifiedOnly) {
+      filter.listingStatus = 'active';
+      filter.isExpired = false;
+    } else if (query.listingStatus) {
+      filter.listingStatus = query.listingStatus;
+    }
+
     if (query.source) {
       filter.source = query.source;
     }
@@ -125,7 +169,7 @@ export class JobsController {
       filter.$and = andClauses;
     }
 
-    const [total, jobs] = await Promise.all([
+    const [total, rawJobs] = await Promise.all([
       Job.countDocuments(filter),
       Job.find(filter)
         .select('-rawData -description -requirements -benefits -embedding')
@@ -134,6 +178,8 @@ export class JobsController {
         .limit(query.limit)
         .lean(),
     ]);
+
+    const jobs = await attachCompanyCareerUrlsToJobs(rawJobs);
 
     res.json({
       success: true,
@@ -198,7 +244,22 @@ export class JobsController {
       return;
     }
 
-    res.json({ success: true, job });
+    const [enrichedJobs, company, verifications] = await Promise.all([
+      attachCompanyCareerUrlsToJobs([job]),
+      Company.findOne(
+        job.companyId
+          ? { _id: job.companyId }
+          : { slug: toCompanySlug(job.company) }
+      ).lean(),
+      JobVerification.find({ jobId: job._id }).sort({ checkedAt: -1 }).limit(10).lean(),
+    ]);
+
+    res.json({
+      success: true,
+      job: enrichedJobs[0] || job,
+      company: company || null,
+      verifications,
+    });
   }
 
   public static async verifyJob(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -213,10 +274,16 @@ export class JobsController {
     }
 
     const result = await discoveryService.verifyJobListing(job);
+    const [enrichedJobs, verifications] = await Promise.all([
+      attachCompanyCareerUrlsToJobs([job]),
+      JobVerification.find({ jobId: job._id }).sort({ checkedAt: -1 }).limit(10).lean(),
+    ]);
+
     res.json({
       success: true,
       verification: result,
-      job,
+      job: enrichedJobs[0] || job,
+      verifications,
     });
   }
 
@@ -295,7 +362,19 @@ export class JobsController {
   }
 
   public static async toggleAutopilot(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const enabled = Boolean(req.body?.enabled);
+    const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);
+
+    if (enabled) {
+      const user = await User.findById(req.userId).select('subscriptionTier').lean().catch(() => null);
+      const plan = resolvePlanForTier(user?.subscriptionTier);
+      if (!plan.limits.allowAutonomousSubmission) {
+        res.status(403).json({
+          success: false,
+          message: 'Autonomous autopilot requires a Starter, Pro, or Premium plan.',
+        });
+        return;
+      }
+    }
 
     const settings = await AutomationSettings.findOneAndUpdate(
       { userId: req.userId },

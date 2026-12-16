@@ -217,7 +217,7 @@ export const CareerTwinPanel: React.FC = () => {
                             minLpa: Number(minLpaDraft ?? memory?.salaryExpectation?.minLpa),
                             currency: 'INR',
                           }
-                        : undefined,
+                        : { minLpa: null, minAnnualInr: null, currency: 'INR' },
                     workAuthorization: (workAuthDraft ?? (memory?.workAuthorization || []).join(', '))
                       .split(',')
                       .map((s: string) => s.trim())

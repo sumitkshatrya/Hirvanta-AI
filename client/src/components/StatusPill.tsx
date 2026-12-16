@@ -16,13 +16,14 @@ export const StatusPill: React.FC<{ status: ApplicationStatus | string }> = ({ s
     withdrawn: 'bg-slate-500/10 text-slate-500 border-slate-700',
   };
 
-  const currentStyle = styles[status] || 'bg-slate-500/10 text-slate-400 border-slate-700';
+  const safeStatus = String(status || 'unknown');
+  const currentStyle = styles[safeStatus] || 'bg-slate-500/10 text-slate-400 border-slate-700';
 
   return (
     <span
       className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border uppercase tracking-wider ${currentStyle}`}
     >
-      {status.replace(/_/g, ' ')}
+      {safeStatus.replace(/_/g, ' ')}
     </span>
   );
 };

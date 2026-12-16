@@ -175,8 +175,10 @@ Output JSON:
       `${tailoredHeadline} specializing in ${prioritizedVerifiedSkills.slice(0, 5).join(', ')}.`;
 
     // Enforce factual skill guard: filter AI-returned skills so ONLY verified candidate skills are included
-    const aiSkills: string[] = Array.isArray(parsed.highlightedSkills) ? parsed.highlightedSkills : [];
-    const safeHighlightedSkills = aiSkills.filter((s) => verifiedSkillSet.has(s.toLowerCase()));
+    const aiSkills: unknown[] = Array.isArray(parsed.highlightedSkills) ? parsed.highlightedSkills : [];
+    const safeHighlightedSkills = aiSkills.filter(
+      (s): s is string => typeof s === 'string' && verifiedSkillSet.has(s.toLowerCase())
+    );
     const highlightedSkills =
       safeHighlightedSkills.length > 0 ? safeHighlightedSkills : prioritizedVerifiedSkills.slice(0, 12);
 
@@ -1015,14 +1017,16 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
       const isInst = /university|college|institute|academy|school|polytechnic/i.test(line);
 
       if (isInst || dateMatch) {
-        if (line.includes('-') && dateMatch) {
+        const strippedHeader = dateMatch
+          ? line.replace(dateMatch[0], '').replace(/^[•*\-\s]+/, '').trim()
+          : '';
+        if (dateMatch && strippedHeader.includes('-')) {
           // Format A: Single-line (e.g. "• IIMT College of Engineering - MCA Aug 2023 - Jun 2025")
           const rawStart = (dateMatch[1] ? dateMatch[1] + ' ' : '') + dateMatch[2];
           const rawEnd = dateMatch[4] ? (dateMatch[3] ? dateMatch[3] + ' ' : '') + dateMatch[4] : '2025';
-          const header = line.replace(dateMatch[0], '').replace(/^[•*\-\s]+/, '').trim();
-          const parts = header.split('-');
-          const inst = parts[0].trim();
-          const degPart = parts[1].trim();
+          const parts = strippedHeader.split('-');
+          const inst = (parts[0] || '').trim();
+          const degPart = parts.slice(1).join('-').trim();
 
           let deg = degPart;
           let field = 'Computer Science';

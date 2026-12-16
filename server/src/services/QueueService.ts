@@ -21,6 +21,7 @@ export class QueueService extends EventEmitter {
   private lastRedisError?: string;
   private queues: Map<string, Queue> = new Map();
   private dlq: Queue | null = null;
+  private readyPromise: Promise<void> = Promise.resolve();
 
   private constructor() {
     super();
@@ -32,6 +33,10 @@ export class QueueService extends EventEmitter {
       QueueService.instance = new QueueService();
     }
     return QueueService.instance;
+  }
+
+  public async waitUntilReady(): Promise<void> {
+    await this.readyPromise;
   }
 
   private initRedisQueues(): void {
@@ -78,8 +83,8 @@ export class QueueService extends EventEmitter {
         this.redisConnected = false;
       });
 
-      // Attempt non-blocking connection
-      this.redisClient
+      // Attempt non-blocking connection and track readiness promise
+      this.readyPromise = this.redisClient
         .connect()
         .then(() => {
           for (const qName of Object.values(QUEUE_NAMES)) {
@@ -145,6 +150,7 @@ export class QueueService extends EventEmitter {
       }
     }
 
+    await this.readyPromise;
     const useBullMq = this.redisConnected && this.queues.has(queueName);
     const task = await BackgroundTask.create({
       queueName,
@@ -160,19 +166,24 @@ export class QueueService extends EventEmitter {
     });
 
     if (useBullMq) {
-      const queue = this.queues.get(queueName)!;
-      await queue.add(
-        jobName,
-        { ...data, taskId: task._id.toString() },
-        {
-          jobId: dedupKey || task._id.toString(),
-          delay: options?.delay,
-          attempts: options?.maxAttempts || 3,
-          backoff: { type: 'exponential', delay: 5000 },
-        }
-      );
-      this.emit('task:added', task);
-      return { id: task._id.toString(), backend: 'bullmq_redis' };
+      try {
+        const queue = this.queues.get(queueName)!;
+        await queue.add(
+          jobName,
+          { ...data, taskId: task._id.toString() },
+          {
+            jobId: task._id.toString(),
+            delay: options?.delay,
+            attempts: options?.maxAttempts || 3,
+            backoff: { type: 'exponential', delay: 5000 },
+          }
+        );
+        this.emit('task:added', task);
+        return { id: task._id.toString(), backend: 'bullmq_redis' };
+      } catch (err: any) {
+        logger.warn(`BullMQ enqueue failed (${err.message}); falling back to MongoDB task polling.`);
+        await BackgroundTask.updateOne({ _id: task._id }, { $set: { dispatchBackend: 'mongodb' } }).catch(() => {});
+      }
     }
 
     this.emit('task:added', task);
@@ -270,8 +281,10 @@ export class QueueService extends EventEmitter {
       for (const t of pendingTasks) {
         if (t.dispatchBackend === 'bullmq' && this.queues.has(t.queueName)) {
           const q = this.queues.get(t.queueName)!;
-          const bullJobId = t.dedupKey || t._id.toString();
-          await q.remove(bullJobId).catch(() => {});
+          await q.remove(t._id.toString()).catch(() => {});
+          if (t.dedupKey) {
+            await q.remove(t.dedupKey).catch(() => {});
+          }
         }
       }
     }

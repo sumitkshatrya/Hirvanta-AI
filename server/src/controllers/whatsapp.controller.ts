@@ -1,12 +1,20 @@
 import { Request, Response } from 'express';
 import crypto from 'crypto';
 import axios from 'axios';
+import { z } from 'zod';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { WhatsAppAccount } from '../models/WhatsAppAccount';
 import { CandidateProfile } from '../models/CandidateProfile';
 import { WhatsAppBusinessService } from '../services/WhatsAppBusinessService';
 import { config } from '../config';
 import { encrypt } from '../utils/crypto';
+
+const ConfigureWhatsAppSchema = z.object({
+  phoneNumberId: z.string().trim().regex(/^[a-zA-Z0-9_-]{3,64}$/, 'Invalid phoneNumberId format.'),
+  wabaId: z.string().trim().regex(/^[a-zA-Z0-9_-]{3,64}$/, 'Invalid wabaId format.'),
+  businessPhoneNumber: z.string().trim().min(5, 'businessPhoneNumber is required.'),
+  accessToken: z.string().trim().min(10, 'accessToken is required.'),
+});
 
 const waService = new WhatsAppBusinessService();
 
@@ -17,26 +25,8 @@ export class WhatsAppController {
   }
 
   public static async configureAccount(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const { phoneNumberId, wabaId, businessPhoneNumber, accessToken } = req.body;
-
-    if (!phoneNumberId || !wabaId || !businessPhoneNumber || !accessToken) {
-      res.status(400).json({
-        success: false,
-        message: 'phoneNumberId, wabaId, businessPhoneNumber, and accessToken are all required.',
-      });
-      return;
-    }
-
-    if (
-      !/^[a-zA-Z0-9_-]{3,64}$/.test(String(phoneNumberId).trim()) ||
-      !/^[a-zA-Z0-9_-]{3,64}$/.test(String(wabaId).trim())
-    ) {
-      res.status(400).json({
-        success: false,
-        message: 'Invalid phoneNumberId or wabaId format.',
-      });
-      return;
-    }
+    const { phoneNumberId, wabaId, businessPhoneNumber, accessToken } =
+      ConfigureWhatsAppSchema.parse(req.body);
 
     // Verify credentials against Meta Graph API before marking verified/active
     let verifiedPhone = businessPhoneNumber;
@@ -159,19 +149,25 @@ export class WhatsAppController {
   // Meta Webhook Inbound Events
   public static async handleWebhook(req: Request, res: Response): Promise<void> {
     const appSecret = process.env.WHATSAPP_APP_SECRET || '';
-    if (appSecret) {
-      const sigHeader = String(req.headers['x-hub-signature-256'] || '');
-      const rawBody =
-        (req as any).rawBody ||
-        (typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {}));
-      const expected =
-        'sha256=' + crypto.createHmac('sha256', appSecret).update(rawBody).digest('hex');
-      const sigBuf = Buffer.from(sigHeader);
-      const expBuf = Buffer.from(expected);
-      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-        res.status(401).json({ success: false, message: 'Invalid Meta webhook signature' });
-        return;
-      }
+    if (!appSecret) {
+      res.status(503).json({
+        success: false,
+        message: 'WHATSAPP_APP_SECRET is not configured; webhook endpoint disabled.',
+      });
+      return;
+    }
+
+    const sigHeader = String(req.headers['x-hub-signature-256'] || '');
+    const rawBody =
+      (req as any).rawBody ||
+      (typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {}));
+    const expected =
+      'sha256=' + crypto.createHmac('sha256', appSecret).update(rawBody).digest('hex');
+    const sigBuf = Buffer.from(sigHeader);
+    const expBuf = Buffer.from(expected);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      res.status(401).json({ success: false, message: 'Invalid Meta webhook signature' });
+      return;
     }
 
     await waService.handleIncomingWebhook(req.body);

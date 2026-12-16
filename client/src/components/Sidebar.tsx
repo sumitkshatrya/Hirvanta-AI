@@ -11,6 +11,8 @@ import {
   Mail,
   MessageSquare,
   CalendarCheck,
+  Trophy,
+  XCircle,
   BarChart3,
   Sliders,
   Cpu,
@@ -40,6 +42,8 @@ const navItems: NavItem[] = [
   { label: 'AI Matchmaker', path: '/recommendations', icon: Sparkles, group: 'core' },
   { label: 'Applications', path: '/applications', icon: Send, group: 'core' },
   { label: 'Interview Studio', path: '/interviews', icon: CalendarCheck, group: 'core' },
+  { label: 'Offers Received', path: '/offers', icon: Trophy, group: 'core' },
+  { label: 'Rejections', path: '/rejections', icon: XCircle, group: 'core' },
 
   { label: 'Resume Studio', path: '/resume', icon: FileText, group: 'assets' },
   { label: 'Resume Builder', path: '/resume-builder', icon: FileEdit, group: 'assets' },

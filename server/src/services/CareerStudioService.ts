@@ -166,12 +166,27 @@ export class CareerStudioService {
       () => heuristicEval
     );
 
+    const rawComm =
+      typeof evalOut?.communicationScore === 'number' && Number.isFinite(evalOut.communicationScore)
+        ? evalOut.communicationScore
+        : heuristicEval.communicationScore;
+    const rawTech =
+      typeof evalOut?.technicalScore === 'number' && Number.isFinite(evalOut.technicalScore)
+        ? evalOut.technicalScore
+        : heuristicEval.technicalScore;
+
     session.questions[qIdx].userAnswer = params.answer;
     session.questions[qIdx].inputMode = params.inputMode || 'text';
-    session.questions[qIdx].communicationScore = Math.max(0, Math.min(100, evalOut.communicationScore));
-    session.questions[qIdx].technicalScore = Math.max(0, Math.min(100, evalOut.technicalScore));
-    session.questions[qIdx].feedback = evalOut.feedback;
-    session.questions[qIdx].idealOutline = evalOut.idealOutline;
+    session.questions[qIdx].communicationScore = Math.max(0, Math.min(100, Math.round(rawComm)));
+    session.questions[qIdx].technicalScore = Math.max(0, Math.min(100, Math.round(rawTech)));
+    session.questions[qIdx].feedback =
+      typeof evalOut?.feedback === 'string' && evalOut.feedback.trim()
+        ? evalOut.feedback
+        : heuristicEval.feedback;
+    session.questions[qIdx].idealOutline =
+      typeof evalOut?.idealOutline === 'string' && evalOut.idealOutline.trim()
+        ? evalOut.idealOutline
+        : heuristicEval.idealOutline;
     session.questions[qIdx].answeredAt = new Date();
 
     const answered = session.questions.filter((item) => Boolean(item.userAnswer));

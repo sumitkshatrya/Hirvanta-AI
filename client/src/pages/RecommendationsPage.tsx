@@ -1,24 +1,41 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Check, X, Send, RefreshCw, SlidersHorizontal, Eye } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Check, X, Send, RefreshCw, SlidersHorizontal, Eye, ExternalLink, Globe } from 'lucide-react';
 import { ScoreBadge } from '../components/ScoreBadge';
 import { ApplicationReviewModal } from '../components/ApplicationReviewModal';
 import { api } from '../lib/api';
+import { formatJobSourceLabel, getCompanyDirectUrl, getJobPostUrl } from '../lib/companyLinks';
 
 export const RecommendationsPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isMatching, setIsMatching] = useState(false);
   const [submittingMatchId, setSubmittingMatchId] = useState<string | null>(null);
   const [reviewContext, setReviewContext] = useState<{ application: any; job: any } | null>(null);
-  const [minScore, setMinScore] = useState<number>(50);
+  const [minScore, setMinScore] = useState<number>(searchParams.get('strong') === 'true' ? 85 : 50);
+  const [eligibleOnly, setEligibleOnly] = useState<boolean>(searchParams.get('eligible') === 'true');
+  const [strongOnly, setStrongOnly] = useState<boolean>(searchParams.get('strong') === 'true');
   const [notice, setNotice] = useState<string | null>(null);
 
-  const fetchMatches = async (scoreFilter = minScore) => {
+  useEffect(() => {
+    setEligibleOnly(searchParams.get('eligible') === 'true');
+    const isStrong = searchParams.get('strong') === 'true';
+    setStrongOnly(isStrong);
+    if (isStrong) setMinScore(85);
+  }, [searchParams]);
+
+  const fetchMatches = async (scoreFilter = minScore, onlyEligible = eligibleOnly, onlyStrong = strongOnly) => {
     setLoading(true);
     try {
-      const res = await api.get('/matching/recommendations', { params: { minScore: scoreFilter } });
+      const res = await api.get('/matching/recommendations', {
+        params: {
+          minScore: scoreFilter,
+          eligibleOnly: onlyEligible || undefined,
+          strongOnly: onlyStrong || undefined,
+        },
+      });
       setMatches(res.data.matches || []);
     } catch (err) {
       console.error(err);
@@ -28,8 +45,8 @@ export const RecommendationsPage: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchMatches(minScore);
-  }, [minScore]);
+    fetchMatches(minScore, eligibleOnly, strongOnly);
+  }, [minScore, eligibleOnly, strongOnly]);
 
   const handleRunEvaluation = async () => {
     setIsMatching(true);
@@ -88,7 +105,50 @@ export const RecommendationsPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !eligibleOnly;
+              setEligibleOnly(next);
+              const params = new URLSearchParams(searchParams);
+              if (next) params.set('eligible', 'true');
+              else params.delete('eligible');
+              setSearchParams(params);
+            }}
+            className={`h-9 px-3 rounded-lg border text-xs font-medium transition-colors ${
+              eligibleOnly
+                ? 'bg-indigo-600/20 border-indigo-500/40 text-indigo-300'
+                : 'surface-panel bg-[#0f131d] border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            Profile Eligible Only
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !strongOnly;
+              setStrongOnly(next);
+              const params = new URLSearchParams(searchParams);
+              if (next) {
+                params.set('strong', 'true');
+                setMinScore(85);
+              } else {
+                params.delete('strong');
+                setMinScore(50);
+              }
+              setSearchParams(params);
+            }}
+            className={`h-9 px-3 rounded-lg border text-xs font-medium transition-colors ${
+              strongOnly
+                ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
+                : 'surface-panel bg-[#0f131d] border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            Strong (≥85%)
+          </button>
+
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg surface-panel bg-[#0f131d] border border-slate-800/80 text-xs">
             <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
             <span className="text-slate-400">Min Score:</span>
@@ -98,7 +158,16 @@ export const RecommendationsPage: React.FC = () => {
               max="95"
               step="5"
               value={minScore}
-              onChange={(e) => setMinScore(parseInt(e.target.value, 10))}
+              onChange={(e) => {
+                const nextScore = parseInt(e.target.value, 10);
+                setMinScore(nextScore);
+                if (nextScore < 85 && strongOnly) {
+                  setStrongOnly(false);
+                  const params = new URLSearchParams(searchParams);
+                  params.delete('strong');
+                  setSearchParams(params);
+                }
+              }}
               className="w-20 accent-blue-500"
             />
             <span className="font-mono font-bold text-blue-400">{minScore}%</span>
@@ -161,9 +230,31 @@ export const RecommendationsPage: React.FC = () => {
                       {(match.applicationRecommendation || 'review_first').replace('_', ' ')}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 mt-1">
-                    {match.jobId?.location} • <span className="capitalize">{match.jobId?.workplaceType}</span> •{' '}
-                    {match.jobId?.source}
+                  <p className="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-2">
+                    <span>
+                      {match.jobId?.location} • <span className="capitalize">{match.jobId?.workplaceType}</span> •{' '}
+                      {formatJobSourceLabel(match.jobId?.source)}
+                    </span>
+                    {getJobPostUrl(match.jobId) && (
+                      <a
+                        href={getJobPostUrl(match.jobId)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-blue-400 hover:underline inline-flex items-center gap-1"
+                      >
+                        Job Post <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                    {getCompanyDirectUrl(match.jobId) && (
+                      <a
+                        href={getCompanyDirectUrl(match.jobId)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-emerald-400 hover:underline inline-flex items-center gap-1"
+                      >
+                        Company Page <Globe className="w-3 h-3" />
+                      </a>
+                    )}
                   </p>
                 </div>
 

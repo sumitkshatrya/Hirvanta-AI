@@ -10,15 +10,21 @@ import {
   CheckCircle2,
   AlertTriangle,
   Briefcase,
+  Globe,
+  ShieldCheck,
+  Clock,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { sanitizeHttpUrl } from '../lib/url';
+import { formatJobSourceLabel, getCompanyDirectUrl, getJobPostUrl } from '../lib/companyLinks';
 import { ApplicationReviewModal } from '../components/ApplicationReviewModal';
 
 export const JobDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [job, setJob] = useState<any>(null);
+  const [company, setCompany] = useState<any>(null);
+  const [verifications, setVerifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [verifying, setVerifying] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -31,6 +37,8 @@ export const JobDetailsPage: React.FC = () => {
     try {
       const res = await api.get(`/jobs/${id}`);
       setJob(res.data.job);
+      setCompany(res.data.company || null);
+      setVerifications(res.data.verifications || []);
     } catch (err: any) {
       setFeedback({ type: 'error', msg: err.response?.data?.message || 'Failed to load job details' });
     } finally {
@@ -49,6 +57,9 @@ export const JobDetailsPage: React.FC = () => {
     try {
       const res = await api.post(`/jobs/${id}/verify`);
       setJob(res.data.job);
+      if (Array.isArray(res.data.verifications)) {
+        setVerifications(res.data.verifications);
+      }
       const v = res.data.verification;
       setFeedback({
         type: v.isActive ? 'success' : 'warn',
@@ -170,8 +181,14 @@ export const JobDetailsPage: React.FC = () => {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                {job.source}
+                {formatJobSourceLabel(job.source)}
               </span>
+              {job.employerVerified && (
+                <span className="text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3 h-3" />
+                  Official Employer ATS
+                </span>
+              )}
               <span
                 className={`text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full border ${
                   job.isExpired
@@ -203,16 +220,111 @@ export const JobDetailsPage: React.FC = () => {
             </div>
           </div>
 
-          {sanitizeHttpUrl(job.applicationUrl) && (
-            <a
-              href={sanitizeHttpUrl(job.applicationUrl)}
-              target="_blank"
-              rel="noreferrer"
-              className="h-9 px-3.5 rounded-lg border border-slate-700/80 text-xs font-medium text-blue-400 hover:bg-slate-800/50 inline-flex items-center gap-1.5 shrink-0"
-            >
-              <span>Original Posting</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {getJobPostUrl(job) && (
+              <a
+                href={getJobPostUrl(job)}
+                target="_blank"
+                rel="noreferrer"
+                className="h-9 px-3.5 rounded-lg bg-blue-600/15 border border-blue-500/30 text-xs font-semibold text-blue-400 hover:bg-blue-600/25 inline-flex items-center gap-1.5"
+              >
+                <span>Original Job Posting</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+            {getCompanyDirectUrl(job) && (
+              <a
+                href={getCompanyDirectUrl(job)}
+                target="_blank"
+                rel="noreferrer"
+                className="h-9 px-3.5 rounded-lg border border-slate-700/80 text-xs font-semibold text-emerald-400 hover:bg-slate-800/50 inline-flex items-center gap-1.5"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>Company Career Page</span>
+              </a>
+            )}
+          </div>
+        </div>
+
+        {/* Source & Verification Provenance */}
+        <div className="p-4 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Source &amp; Verification Provenance</span>
+            </h3>
+            {job.verificationHttpStatus && (
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                HTTP {job.verificationHttpStatus}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+            <div className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800/60">
+              <span className="text-[10px] uppercase text-slate-500 block">Source Platform &amp; ID</span>
+              <span className="font-mono text-slate-200 mt-0.5 block truncate">
+                {formatJobSourceLabel(job.source)} ({job.sourceId})
+              </span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800/60">
+              <span className="text-[10px] uppercase text-slate-500 block">Actual Job Post URL</span>
+              {getJobPostUrl(job) ? (
+                <a
+                  href={getJobPostUrl(job)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-blue-400 hover:underline mt-0.5 block truncate font-mono text-[11px]"
+                >
+                  {getJobPostUrl(job)}
+                </a>
+              ) : (
+                <span className="text-slate-500 mt-0.5 block">Not available</span>
+              )}
+            </div>
+            <div className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800/60">
+              <span className="text-[10px] uppercase text-slate-500 block">Company Direct Posting / Site</span>
+              {getCompanyDirectUrl(job) ? (
+                <a
+                  href={getCompanyDirectUrl(job)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-emerald-400 hover:underline mt-0.5 block truncate font-mono text-[11px]"
+                >
+                  {getCompanyDirectUrl(job)}
+                </a>
+              ) : (
+                <span className="text-slate-500 mt-0.5 block">
+                  {company?.website || sanitizeHttpUrl(job.companyLinkedinUrl) || 'Not provided by source'}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {verifications.length > 0 && (
+            <div className="pt-2 border-t border-slate-800/70 space-y-1.5">
+              <span className="text-[10px] uppercase text-slate-500 font-semibold block">
+                Verification Check History ({verifications.length})
+              </span>
+              <div className="space-y-1 max-h-32 overflow-y-auto">
+                {verifications.map((v: any, idx: number) => (
+                  <div key={v._id || idx} className="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
+                    <span className="inline-flex items-center gap-1.5 truncate">
+                      <Clock className="w-3 h-3 text-slate-500 shrink-0" />
+                      <span className={v.isActive ? 'text-emerald-400' : 'text-rose-400'}>
+                        {v.isActive ? 'ACTIVE' : 'EXPIRED'}
+                      </span>
+                      <span>[{v.verificationMethod}]</span>
+                      {v.httpStatus && <span>HTTP {v.httpStatus}</span>}
+                      {v.reason && <span className="text-slate-500 truncate">— {v.reason}</span>}
+                    </span>
+                    <span className="text-slate-500 shrink-0">
+                      {new Date(v.checkedAt).toLocaleString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
 

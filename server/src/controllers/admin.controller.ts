@@ -71,13 +71,13 @@ export class AdminController {
               displayName: c.displayName,
               isEnabled: c.isEnabled,
               rateLimitPerMinute: 30,
+              lastSyncStatus: stats?.count ? 'success' : 'idle',
             },
             ...(stats
               ? {
                   $set: {
                     jobsFetchedTotal: stats.count,
                     lastSyncAt: stats.lastDiscovered,
-                    lastSyncStatus: stats.count > 0 ? 'success' : 'idle',
                   },
                 }
               : {}),

@@ -17,8 +17,8 @@ export async function logAuditEvent(
       action,
       resourceType,
       resourceId,
-      ipAddress: req.ip || req.socket.remoteAddress,
-      userAgent: req.headers['user-agent'],
+      ipAddress: req.ip || req.socket?.remoteAddress,
+      userAgent: req.headers?.['user-agent'],
       details,
       status,
     });

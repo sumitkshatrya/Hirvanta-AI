@@ -1,24 +1,29 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarCheck, Video, Clock, ExternalLink, Mail } from 'lucide-react';
+import { CalendarCheck, Video, Clock, ExternalLink, Mail, Globe, ArrowRight } from 'lucide-react';
 import { api } from '../lib/api';
 import { sanitizeHttpUrl } from '../lib/url';
+import { getCompanyDirectUrl, getJobPostUrl } from '../lib/companyLinks';
 import { InterviewStudioPanel } from '../components/InterviewStudioPanel';
+import { ApplicationDetailModal } from '../components/ApplicationDetailModal';
 
 export const InterviewTrackerPage: React.FC = () => {
   const [interviews, setInterviews] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedInterview, setSelectedInterview] = useState<any>(null);
+
+  const fetchInterviews = async () => {
+    setLoading(true);
+    try {
+      const res = await api.get('/applications', { params: { status: 'interview' } });
+      setInterviews(res.data.applications || []);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchInterviews = async () => {
-      try {
-        const res = await api.get('/applications', { params: { status: 'interview' } });
-        setInterviews(res.data.applications || []);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchInterviews();
   }, []);
 
@@ -47,19 +52,25 @@ export const InterviewTrackerPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {interviews.map((app) => {
             const details = app.interviewDetails || {};
+            const jobPostUrl = getJobPostUrl(app.jobId);
+            const companyUrl = getCompanyDirectUrl(app.jobId);
             return (
               <div
                 key={app._id}
-                className="p-6 rounded-2xl surface-panel bg-[#0f131d] border border-violet-500/30 space-y-4"
+                onClick={() => setSelectedInterview(app)}
+                className="p-6 rounded-2xl surface-panel bg-[#0f131d] border border-violet-500/30 hover:border-violet-400/70 transition-colors cursor-pointer space-y-4"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <h3 className="text-base font-bold text-adaptive text-white">{app.jobId?.title}</h3>
                     <p className="text-xs font-semibold text-violet-400 mt-0.5">{app.jobId?.company}</p>
                   </div>
-                  <span className="text-[10px] uppercase font-mono px-2.5 py-1 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30 font-semibold">
-                    {details.interviewType || 'Interview'}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] uppercase font-mono px-2.5 py-1 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30 font-semibold">
+                      {details.interviewType || 'Interview'}
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-slate-500" />
+                  </div>
                 </div>
 
                 <div className="p-3.5 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 text-xs space-y-2">
@@ -73,7 +84,7 @@ export const InterviewTrackerPage: React.FC = () => {
                   </div>
 
                   {sanitizeHttpUrl(details.meetingLink) && (
-                    <div className="flex items-center gap-2 text-blue-400">
+                    <div className="flex items-center gap-2 text-blue-400" onClick={(e) => e.stopPropagation()}>
                       <Video className="w-3.5 h-3.5 shrink-0" />
                       <a href={sanitizeHttpUrl(details.meetingLink)} target="_blank" rel="noreferrer" className="underline truncate inline-flex items-center gap-1">
                         Join Conference Link <ExternalLink className="w-3 h-3" />
@@ -95,8 +106,25 @@ export const InterviewTrackerPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="text-[11px] text-slate-500">
-                  Updated: {new Date(app.updatedAt).toLocaleString()}
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center gap-3">
+                    {jobPostUrl && (
+                      <a href={jobPostUrl} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline inline-flex items-center gap-1">
+                        <ExternalLink className="w-3 h-3" />
+                        <span>Job Post</span>
+                      </a>
+                    )}
+                    {companyUrl && (
+                      <a href={companyUrl} target="_blank" rel="noreferrer" className="text-emerald-400 hover:underline inline-flex items-center gap-1">
+                        <Globe className="w-3 h-3" />
+                        <span>Company Page</span>
+                      </a>
+                    )}
+                  </div>
+                  <span>Updated: {new Date(app.updatedAt).toLocaleString()}</span>
                 </div>
               </div>
             );
@@ -105,6 +133,17 @@ export const InterviewTrackerPage: React.FC = () => {
       )}
 
       <InterviewStudioPanel />
+
+      {selectedInterview && (
+        <ApplicationDetailModal
+          application={selectedInterview}
+          onClose={() => setSelectedInterview(null)}
+          onUpdated={async (updated) => {
+            setSelectedInterview(updated);
+            await fetchInterviews();
+          }}
+        />
+      )}
     </div>
   );
 };

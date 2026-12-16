@@ -38,11 +38,17 @@ export class CareerTwinService {
   }
 
   private normalizeKey(raw: string): string {
-    return raw
+    const normalized = raw
       .toLowerCase()
+      .replace(/\+\+/g, '_plus_plus')
+      .replace(/\+/g, '_plus')
+      .replace(/#/g, '_sharp')
+      .replace(/\./g, '_dot')
       .replace(/[^a-z0-9]+/g, '_')
       .replace(/^_+|_+$/g, '')
       .slice(0, 80);
+    if (normalized) return normalized;
+    return `item_${Buffer.from(raw).toString('hex').slice(0, 16)}`;
   }
 
   /**
@@ -396,7 +402,7 @@ export class CareerTwinService {
           .populate('jobId', 'title company location')
           .sort({ updatedAt: -1 })
           .limit(10)
-          .select('status submittedAt updatedAt jobId confirmationId'),
+          .select('status updatedAt jobId submissionResult.submittedAt submissionResult.confirmationId'),
         ResumeVersion.find({ userId })
           .populate('jobId', 'title company')
           .sort({ createdAt: -1 })
@@ -591,14 +597,18 @@ export class CareerTwinService {
         profile.certifications = updates.certifications;
       }
       if (updates.salaryExpectation) {
-        if (typeof updates.salaryExpectation.minAnnualInr === 'number') {
+        if (updates.salaryExpectation.minAnnualInr === null || updates.salaryExpectation.minLpa === null) {
+          profile.preferences.minSalary = undefined;
+        } else if (typeof updates.salaryExpectation.minAnnualInr === 'number') {
           profile.preferences.minSalary = updates.salaryExpectation.minAnnualInr;
           profile.preferences.currency = updates.salaryExpectation.currency || 'INR';
         } else if (typeof updates.salaryExpectation.minLpa === 'number') {
           profile.preferences.minSalary = Math.round(updates.salaryExpectation.minLpa * 100000);
           profile.preferences.currency = 'INR';
         }
-        if (typeof updates.salaryExpectation.maxAnnualInr === 'number') {
+        if (updates.salaryExpectation.maxAnnualInr === null || updates.salaryExpectation.maxLpa === null) {
+          profile.preferences.maxSalary = undefined;
+        } else if (typeof updates.salaryExpectation.maxAnnualInr === 'number') {
           profile.preferences.maxSalary = updates.salaryExpectation.maxAnnualInr;
         } else if (typeof updates.salaryExpectation.maxLpa === 'number') {
           profile.preferences.maxSalary = Math.round(updates.salaryExpectation.maxLpa * 100000);

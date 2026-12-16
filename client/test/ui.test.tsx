@@ -20,6 +20,9 @@ import { InterviewStudioPanel } from '../src/components/InterviewStudioPanel';
 import { CareerGrowthPage } from '../src/pages/CareerGrowthPage';
 import { AIAgentsPage } from '../src/pages/AIAgentsPage';
 import { Sidebar } from '../src/components/Sidebar';
+import { OffersPage } from '../src/pages/OffersPage';
+import { RejectionsPage } from '../src/pages/RejectionsPage';
+import { ApplicationDetailModal } from '../src/components/ApplicationDetailModal';
 
 describe('Frontend Stores, Components & UI Screens', () => {
   beforeEach(() => {
@@ -146,6 +149,10 @@ describe('Frontend Stores, Components & UI Screens', () => {
     );
     expect(html).toContain('India &amp; Remote');
     expect(html).toContain('Fresher &amp; 0-1 YOE');
+    expect(html).toContain('0 Years (Fresher)');
+    expect(html).toContain('10 Years YOE');
+    expect(html).toContain('30 Years YOE');
+    expect(html).toContain('Write YOE');
     expect(html).toContain('Min CTC (Any)');
     expect(html).toContain('6+ LPA');
     expect(html).toContain('Verified ATS Only');
@@ -195,6 +202,66 @@ describe('Frontend Stores, Components & UI Screens', () => {
     expect(html).toContain('Career Twin');
     expect(html).toContain('Career Growth');
     expect(html).toContain('AI Career Agents');
+    expect(html).toContain('Offers Received');
+    expect(html).toContain('Rejections');
     expect(html).toContain('Autonomous AI Career Agents (11 Specialized Agents)');
+  });
+
+  it('renders interactive MetricCard, OffersPage, RejectionsPage, and ApplicationDetailModal with source/company links', () => {
+    const clickableCard = renderToString(
+      <MetricCard
+        label="Offers Received"
+        value={1}
+        subtext="Final offers"
+        icon={Briefcase}
+        color="emerald"
+        onClick={() => {}}
+      />
+    );
+    expect(clickableCard).toContain('<button');
+    expect(clickableCard).toContain('Offers Received');
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const pagesHtml = renderToString(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <OffersPage />
+          <RejectionsPage />
+          <ApplicationDetailModal
+            application={{
+              _id: 'app-offer-1',
+              status: 'offer',
+              submissionMethod: 'greenhouse_api',
+              jobId: {
+                _id: 'job-1',
+                title: 'Full Stack Developer',
+                company: 'Stripe',
+                source: 'greenhouse',
+                applicationUrl: 'https://boards.greenhouse.io/stripe/jobs/12345',
+                companyCareerPageUrl: 'https://boards.greenhouse.io/stripe',
+              },
+              offerDetails: {
+                companyName: 'Stripe',
+                emailSubject: 'Offer Letter - Full Stack Developer',
+                recruiterEmail: 'talent@stripe.com',
+                summary: 'We are pleased to offer you the Full Stack Developer role.',
+                compensation: 'INR 28 LPA',
+              },
+              timeline: [],
+            }}
+            onClose={() => {}}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const normalizedHtml = pagesHtml.replace(/<!-- -->/g, '');
+    expect(normalizedHtml).toContain('Offers Received');
+    expect(normalizedHtml).toContain('Rejections &amp; Employer Updates');
+    expect(normalizedHtml).toContain('Open Original Job Post');
+    expect(normalizedHtml).toContain('Company Direct Career Page');
+    expect(normalizedHtml).toContain('https://boards.greenhouse.io/stripe/jobs/12345');
+    expect(normalizedHtml).toContain('https://boards.greenhouse.io/stripe');
+    expect(normalizedHtml).toContain('Offer Received — Stripe');
+    expect(normalizedHtml).toContain('INR 28 LPA');
   });
 });

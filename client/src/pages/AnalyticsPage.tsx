@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Copy, Check, Sparkles, Target, BarChart3 } from 'lucide-react';
 import { api } from '../lib/api';
 
 export const AnalyticsPage: React.FC = () => {
+  const navigate = useNavigate();
   const [metrics, setMetrics] = useState<any>(null);
   const [analytics, setAnalytics] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -76,30 +78,46 @@ export const AnalyticsPage: React.FC = () => {
 
       {/* Conversion Rates */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-xl surface-panel bg-[#0f131d] border border-slate-800/80">
+        <button
+          type="button"
+          onClick={() => navigate('/applications?group=outcomes')}
+          className="text-left p-4 rounded-xl surface-panel bg-[#0f131d] border border-slate-800/80 hover:border-blue-500/40 transition-colors cursor-pointer"
+        >
           <span className="text-[11px] text-slate-400">Response Rate</span>
           <p className="text-2xl font-bold text-adaptive text-white font-mono mt-1">
             {analytics?.rates?.responseRate ?? 0}%
           </p>
-        </div>
-        <div className="p-4 rounded-xl surface-panel bg-[#0f131d] border border-slate-800/80">
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate('/interviews')}
+          className="text-left p-4 rounded-xl surface-panel bg-[#0f131d] border border-slate-800/80 hover:border-violet-500/40 transition-colors cursor-pointer"
+        >
           <span className="text-[11px] text-slate-400">Interview Conversion</span>
           <p className="text-2xl font-bold text-violet-400 font-mono mt-1">
             {analytics?.rates?.interviewConversionRate ?? 0}%
           </p>
-        </div>
-        <div className="p-4 rounded-xl surface-panel bg-[#0f131d] border border-slate-800/80">
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate('/rejections')}
+          className="text-left p-4 rounded-xl surface-panel bg-[#0f131d] border border-slate-800/80 hover:border-rose-500/40 transition-colors cursor-pointer"
+        >
           <span className="text-[11px] text-slate-400">Rejection Rate</span>
           <p className="text-2xl font-bold text-rose-400 font-mono mt-1">
             {analytics?.rates?.rejectionRate ?? 0}%
           </p>
-        </div>
-        <div className="p-4 rounded-xl surface-panel bg-[#0f131d] border border-slate-800/80">
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate('/offers')}
+          className="text-left p-4 rounded-xl surface-panel bg-[#0f131d] border border-slate-800/80 hover:border-emerald-500/40 transition-colors cursor-pointer"
+        >
           <span className="text-[11px] text-slate-400">Success Rate</span>
           <p className="text-2xl font-bold text-emerald-400 font-mono mt-1">
             {analytics?.rates?.successRate ?? 0}%
           </p>
-        </div>
+        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -162,16 +180,18 @@ export const AnalyticsPage: React.FC = () => {
           ) : (
             <div className="space-y-2 text-xs">
               {analytics.bySource.map((s: any) => (
-                <div
+                <button
                   key={s._id}
-                  className="p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 flex items-center justify-between"
+                  type="button"
+                  onClick={() => navigate(s._id && s._id !== 'unknown' ? `/jobs?source=${encodeURIComponent(s._id)}` : '/jobs')}
+                  className="w-full text-left p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 hover:border-blue-500/40 flex items-center justify-between cursor-pointer transition-colors"
                 >
                   <span className="font-semibold capitalize text-adaptive text-white">{s._id}</span>
                   <div className="flex items-center gap-4 font-mono text-[11px] text-slate-400">
                     <span>Applied: {s.applied}</span>
                     <span className="text-violet-400">Interviews: {s.interviews}</span>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}

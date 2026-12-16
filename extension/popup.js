@@ -55,10 +55,21 @@ async function inspectCurrentTab() {
   });
 }
 
-document.getElementById('loginBtn').addEventListener('click', () => {
+document.getElementById('loginBtn').addEventListener('click', async () => {
   const apiBaseUrl = document.getElementById('apiBase').value.trim();
   const email = document.getElementById('email').value.trim();
   const password = document.getElementById('password').value;
+
+  try {
+    const parsedUrl = new URL(apiBaseUrl);
+    if (!['localhost', '127.0.0.1'].includes(parsedUrl.hostname) && chrome?.permissions?.request) {
+      await chrome.permissions.request({ origins: [`${parsedUrl.origin}/*`] });
+    }
+  } catch {
+    setStatus('Please enter a valid API Base URL.');
+    return;
+  }
+
   setStatus('Signing in...');
   chrome.runtime.sendMessage(
     { type: 'HIRVANTA_LOGIN', apiBaseUrl, email, password },
