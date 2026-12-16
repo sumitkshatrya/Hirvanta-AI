@@ -292,7 +292,7 @@ export const ProfilePage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-extrabold text-white tracking-tight flex items-center gap-2">
+          <h2 className="text-xl font-extrabold text-adaptive text-white tracking-tight flex items-center gap-2">
             <span>Candidate Facts & Job Search Profile</span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
               <ShieldCheck className="w-3 h-3" />
@@ -318,7 +318,7 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       {savedSuccess && (
-        <div className="p-4 rounded-xl bg-emerald-950/40 border border-emerald-800 text-emerald-300 text-xs flex items-center gap-2">
+        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>Profile facts and address updated & verified successfully!</span>
         </div>
@@ -332,7 +332,7 @@ export const ProfilePage: React.FC = () => {
           className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors ${
             activeTab === 'personal'
               ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
-              : 'text-slate-400 hover:text-white bg-slate-900/50'
+              : 'surface-subpanel text-slate-400 hover:text-white bg-slate-900/50'
           }`}
         >
           <User className="w-3.5 h-3.5" />
@@ -345,7 +345,7 @@ export const ProfilePage: React.FC = () => {
           className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors ${
             activeTab === 'experience'
               ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
-              : 'text-slate-400 hover:text-white bg-slate-900/50'
+              : 'surface-subpanel text-slate-400 hover:text-white bg-slate-900/50'
           }`}
         >
           <Briefcase className="w-3.5 h-3.5" />
@@ -358,7 +358,7 @@ export const ProfilePage: React.FC = () => {
           className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors ${
             activeTab === 'education'
               ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
-              : 'text-slate-400 hover:text-white bg-slate-900/50'
+              : 'surface-subpanel text-slate-400 hover:text-white bg-slate-900/50'
           }`}
         >
           <GraduationCap className="w-3.5 h-3.5" />
@@ -371,7 +371,7 @@ export const ProfilePage: React.FC = () => {
           className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors ${
             activeTab === 'skills'
               ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
-              : 'text-slate-400 hover:text-white bg-slate-900/50'
+              : 'surface-subpanel text-slate-400 hover:text-white bg-slate-900/50'
           }`}
         >
           <Code2 className="w-3.5 h-3.5" />
@@ -384,7 +384,7 @@ export const ProfilePage: React.FC = () => {
           className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors ${
             activeTab === 'projects'
               ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
-              : 'text-slate-400 hover:text-white bg-slate-900/50'
+              : 'surface-subpanel text-slate-400 hover:text-white bg-slate-900/50'
           }`}
         >
           <FolderGit2 className="w-3.5 h-3.5" />
@@ -397,7 +397,7 @@ export const ProfilePage: React.FC = () => {
           className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors ${
             activeTab === 'preferences'
               ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
-              : 'text-slate-400 hover:text-white bg-slate-900/50'
+              : 'surface-subpanel text-slate-400 hover:text-white bg-slate-900/50'
           }`}
         >
           <Sliders className="w-3.5 h-3.5" />
@@ -407,7 +407,7 @@ export const ProfilePage: React.FC = () => {
 
       {/* TAB 1: Personal & Address Information */}
       {activeTab === 'personal' && (
-        <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/40 space-y-6">
+        <div className="p-6 rounded-2xl border border-slate-800 surface-panel bg-slate-900/40 space-y-6">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Primary Candidate Details</h3>
           </div>
@@ -420,7 +420,7 @@ export const ProfilePage: React.FC = () => {
                 required
                 value={profile.fullName}
                 onChange={(e) => setProfile({ ...profile, fullName: e.target.value })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
+                className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200"
               />
             </div>
 
@@ -431,7 +431,7 @@ export const ProfilePage: React.FC = () => {
                 required
                 value={profile.headline}
                 onChange={(e) => setProfile({ ...profile, headline: e.target.value })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
+                className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200"
               />
             </div>
 
@@ -442,7 +442,7 @@ export const ProfilePage: React.FC = () => {
                 required
                 value={profile.email}
                 onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
+                className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200"
               />
             </div>
 
@@ -453,15 +453,15 @@ export const ProfilePage: React.FC = () => {
                 required
                 value={profile.phone}
                 onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
+                className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200"
               />
             </div>
 
             {/* Prominent Address / Current Location */}
-            <div className="sm:col-span-2 p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+            <div className="sm:col-span-2 p-4 rounded-xl surface-subpanel bg-slate-950 border border-slate-800 space-y-3">
               <div className="flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-emerald-400" />
-                <span className="font-bold text-white text-xs">Address & Physical Location</span>
+                <span className="font-bold text-adaptive text-white text-xs">Address & Physical Location</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -475,7 +475,7 @@ export const ProfilePage: React.FC = () => {
                     value={profile.currentLocation}
                     onChange={(e) => setProfile({ ...profile, currentLocation: e.target.value })}
                     placeholder="e.g. Flat 402, Sector 62, Noida or 450 Mission St, San Francisco, CA"
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100 font-medium"
+                    className="w-full surface-subpanel bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-adaptive text-slate-100 font-medium"
                   />
                   <p className="text-[11px] text-slate-500 mt-1">Used to evaluate commute, timezone compatibility, and regional job filters.</p>
                 </div>
@@ -488,7 +488,7 @@ export const ProfilePage: React.FC = () => {
                     value={profile.country}
                     onChange={(e) => setProfile({ ...profile, country: e.target.value })}
                     placeholder="e.g. United States or India"
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100 font-medium"
+                    className="w-full surface-subpanel bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-adaptive text-slate-100 font-medium"
                   />
                 </div>
               </div>
@@ -507,7 +507,7 @@ export const ProfilePage: React.FC = () => {
                   const parsed = parseFloat(e.target.value);
                   setProfile({ ...profile, yearsOfExperience: Number.isNaN(parsed) ? 0 : Math.max(0, parsed) });
                 }}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
+                className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200"
               />
             </div>
           </div>
@@ -516,7 +516,7 @@ export const ProfilePage: React.FC = () => {
 
       {/* TAB 2: Work Experience */}
       {activeTab === 'experience' && (
-        <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/40 space-y-4">
+        <div className="p-6 rounded-2xl border border-slate-800 surface-panel bg-slate-900/40 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Employment History</h3>
             <button
@@ -536,7 +536,7 @@ export const ProfilePage: React.FC = () => {
           ) : (
             <div className="space-y-4">
               {profile.workHistory?.map((job: any, index: number) => (
-                <div key={index} className="p-5 rounded-2xl border border-slate-800 bg-slate-950/60 space-y-4">
+                <div key={index} className="p-5 rounded-2xl border border-slate-800 surface-subpanel bg-slate-950/60 space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
                     <span className="text-xs font-bold text-blue-400 flex items-center gap-1.5">
                       <Building className="w-3.5 h-3.5" />
@@ -559,7 +559,7 @@ export const ProfilePage: React.FC = () => {
                         type="text"
                         value={job.company}
                         onChange={(e) => updateWorkExperience(index, 'company', e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                        className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                       />
                     </div>
 
@@ -569,7 +569,7 @@ export const ProfilePage: React.FC = () => {
                         type="text"
                         value={job.role}
                         onChange={(e) => updateWorkExperience(index, 'role', e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                        className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                       />
                     </div>
 
@@ -580,7 +580,7 @@ export const ProfilePage: React.FC = () => {
                         value={job.location || ''}
                         onChange={(e) => updateWorkExperience(index, 'location', e.target.value)}
                         placeholder="e.g. San Francisco, CA or Remote"
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                        className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                       />
                     </div>
 
@@ -591,7 +591,7 @@ export const ProfilePage: React.FC = () => {
                           type="text"
                           value={job.startDate}
                           onChange={(e) => updateWorkExperience(index, 'startDate', e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                          className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                         />
                       </div>
                       <div className="flex-1">
@@ -601,7 +601,7 @@ export const ProfilePage: React.FC = () => {
                           disabled={job.current}
                           value={job.current ? 'Present' : job.endDate || ''}
                           onChange={(e) => updateWorkExperience(index, 'endDate', e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200 disabled:opacity-50"
+                          className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200 disabled:opacity-50"
                         />
                       </div>
                     </div>
@@ -625,7 +625,7 @@ export const ProfilePage: React.FC = () => {
                         rows={2}
                         value={job.description}
                         onChange={(e) => updateWorkExperience(index, 'description', e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200 text-xs"
+                        className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200 text-xs"
                       />
                     </div>
 
@@ -652,7 +652,7 @@ export const ProfilePage: React.FC = () => {
                             type="text"
                             value={bullet}
                             onChange={(e) => updateAchievementBullet(index, bIndex, e.target.value)}
-                            className="flex-1 bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200 text-xs"
+                            className="flex-1 surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200 text-xs"
                           />
                           <button
                             type="button"
@@ -674,7 +674,7 @@ export const ProfilePage: React.FC = () => {
 
       {/* TAB 3: Education */}
       {activeTab === 'education' && (
-        <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/40 space-y-4">
+        <div className="p-6 rounded-2xl border border-slate-800 surface-panel bg-slate-900/40 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Education & Credentials</h3>
             <button
@@ -688,7 +688,7 @@ export const ProfilePage: React.FC = () => {
           </div>
 
           {profile.education?.map((edu: any, index: number) => (
-            <div key={index} className="p-5 rounded-2xl border border-slate-800 bg-slate-950/60 space-y-4">
+            <div key={index} className="p-5 rounded-2xl border border-slate-800 surface-subpanel bg-slate-950/60 space-y-4">
               <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
                 <span className="text-xs font-bold text-blue-400 flex items-center gap-1.5">
                   <GraduationCap className="w-3.5 h-3.5" />
@@ -711,7 +711,7 @@ export const ProfilePage: React.FC = () => {
                     type="text"
                     value={edu.institution}
                     onChange={(e) => updateEducation(index, 'institution', e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                    className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                   />
                 </div>
 
@@ -721,7 +721,7 @@ export const ProfilePage: React.FC = () => {
                     type="text"
                     value={edu.degree}
                     onChange={(e) => updateEducation(index, 'degree', e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                    className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                   />
                 </div>
 
@@ -731,7 +731,7 @@ export const ProfilePage: React.FC = () => {
                     type="text"
                     value={edu.fieldOfStudy}
                     onChange={(e) => updateEducation(index, 'fieldOfStudy', e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                    className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                   />
                 </div>
 
@@ -742,7 +742,7 @@ export const ProfilePage: React.FC = () => {
                       type="text"
                       value={edu.endDate || ''}
                       onChange={(e) => updateEducation(index, 'endDate', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                      className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                     />
                   </div>
                   <div className="flex-1">
@@ -751,7 +751,7 @@ export const ProfilePage: React.FC = () => {
                       type="text"
                       value={edu.grade || ''}
                       onChange={(e) => updateEducation(index, 'grade', e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                      className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                     />
                   </div>
                 </div>
@@ -763,13 +763,13 @@ export const ProfilePage: React.FC = () => {
 
       {/* TAB 4: Skills */}
       {activeTab === 'skills' && (
-        <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/40 space-y-4">
+        <div className="p-6 rounded-2xl border border-slate-800 surface-panel bg-slate-900/40 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Technical Skills</h3>
           </div>
 
           {/* Add Skill Bar */}
-          <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-wrap items-center gap-3">
+          <div className="p-4 rounded-xl surface-subpanel bg-slate-950/70 border border-slate-800 flex flex-wrap items-center gap-3">
             <div className="flex-1 min-w-[180px]">
               <label className="block text-[11px] text-slate-400 mb-1">Skill Name</label>
               <input
@@ -777,7 +777,7 @@ export const ProfilePage: React.FC = () => {
                 value={newSkillName}
                 onChange={(e) => setNewSkillName(e.target.value)}
                 placeholder="e.g. Docker, GraphQL, Kubernetes"
-                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-slate-200"
+                className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-adaptive text-slate-200"
               />
             </div>
 
@@ -786,7 +786,7 @@ export const ProfilePage: React.FC = () => {
               <select
                 value={newSkillLevel}
                 onChange={(e: any) => setNewSkillLevel(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-slate-200"
+                className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-adaptive text-slate-200"
               >
                 <option value="beginner">Beginner</option>
                 <option value="intermediate">Intermediate</option>
@@ -800,7 +800,7 @@ export const ProfilePage: React.FC = () => {
               <select
                 value={newSkillCategory}
                 onChange={(e) => setNewSkillCategory(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-slate-200"
+                className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-adaptive text-slate-200"
               >
                 <option value="Frontend">Frontend</option>
                 <option value="Backend">Backend</option>
@@ -825,12 +825,12 @@ export const ProfilePage: React.FC = () => {
           </div>
 
           {/* Skill Chips */}
-          <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/40">
+          <div className="p-4 rounded-xl border border-slate-800 surface-subpanel bg-slate-950/40">
             <div className="flex flex-wrap gap-2">
               {profile.skills?.map((skill: any, index: number) => (
                 <span
                   key={index}
-                  className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-200"
+                  className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg surface-panel bg-slate-900 border border-slate-800 text-adaptive text-slate-200"
                 >
                   <span className="font-semibold">{skill.name}</span>
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 capitalize">
@@ -852,7 +852,7 @@ export const ProfilePage: React.FC = () => {
 
       {/* TAB 5: Projects */}
       {activeTab === 'projects' && (
-        <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/40 space-y-4">
+        <div className="p-6 rounded-2xl border border-slate-800 surface-panel bg-slate-900/40 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Featured Projects</h3>
             <button
@@ -866,7 +866,7 @@ export const ProfilePage: React.FC = () => {
           </div>
 
           {profile.projects?.map((proj: any, index: number) => (
-            <div key={index} className="p-5 rounded-2xl border border-slate-800 bg-slate-950/60 space-y-4">
+            <div key={index} className="p-5 rounded-2xl border border-slate-800 surface-subpanel bg-slate-950/60 space-y-4">
               <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
                 <span className="text-xs font-bold text-blue-400 flex items-center gap-1.5">
                   <FolderGit2 className="w-3.5 h-3.5" />
@@ -889,7 +889,7 @@ export const ProfilePage: React.FC = () => {
                     type="text"
                     value={proj.name}
                     onChange={(e) => updateProject(index, 'name', e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                    className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                   />
                 </div>
 
@@ -899,7 +899,7 @@ export const ProfilePage: React.FC = () => {
                     type="text"
                     value={proj.role || ''}
                     onChange={(e) => updateProject(index, 'role', e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                    className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                   />
                 </div>
 
@@ -909,7 +909,7 @@ export const ProfilePage: React.FC = () => {
                     rows={2}
                     value={proj.description}
                     onChange={(e) => updateProject(index, 'description', e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200 text-xs"
+                    className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200 text-xs"
                   />
                 </div>
 
@@ -919,7 +919,7 @@ export const ProfilePage: React.FC = () => {
                     type="text"
                     value={proj.liveUrl || ''}
                     onChange={(e) => updateProject(index, 'liveUrl', e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                    className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                   />
                 </div>
 
@@ -929,7 +929,7 @@ export const ProfilePage: React.FC = () => {
                     type="text"
                     value={proj.repoUrl || ''}
                     onChange={(e) => updateProject(index, 'repoUrl', e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                    className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                   />
                 </div>
               </div>
@@ -940,7 +940,7 @@ export const ProfilePage: React.FC = () => {
 
       {/* TAB 6: Preferences & Eligibility */}
       {activeTab === 'preferences' && (
-        <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/40 space-y-6">
+        <div className="p-6 rounded-2xl border border-slate-800 surface-panel bg-slate-900/40 space-y-6">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Search Preferences & Compensation</h3>
           </div>
@@ -967,7 +967,7 @@ export const ProfilePage: React.FC = () => {
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="Add another target title (e.g. Lead Architect)..."
-                className="w-64 bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-200"
+                className="w-64 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-adaptive text-slate-200"
               />
               <button
                 type="button"
@@ -1003,7 +1003,7 @@ export const ProfilePage: React.FC = () => {
                 value={newCountry}
                 onChange={(e) => setNewCountry(e.target.value)}
                 placeholder="Add country (e.g. India, United Kingdom)..."
-                className="w-64 bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-200"
+                className="w-64 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-adaptive text-slate-200"
               />
               <button
                 type="button"
@@ -1027,7 +1027,7 @@ export const ProfilePage: React.FC = () => {
                     preferences: { ...profile.preferences, workplaceType: e.target.value },
                   })
                 }
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
+                className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200"
               >
                 <option value="remote">100% Remote Only</option>
                 <option value="hybrid">Hybrid Flexible</option>
@@ -1052,7 +1052,7 @@ export const ProfilePage: React.FC = () => {
                   });
                 }}
                 placeholder="e.g. 130000"
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
+                className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200"
               />
             </div>
 
@@ -1072,7 +1072,7 @@ export const ProfilePage: React.FC = () => {
                     },
                   });
                 }}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
+                className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200"
               />
             </div>
           </div>

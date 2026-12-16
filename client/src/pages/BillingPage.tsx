@@ -156,10 +156,10 @@ export const BillingPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Live Quotas & AI Credits Header */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="surface-panel bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <h2 className="text-lg font-bold text-adaptive text-white flex items-center gap-2">
               <CreditCard className="w-5 h-5 text-blue-400" />
               India Billing, Plans &amp; AI Usage Credits
             </h2>
@@ -182,19 +182,19 @@ export const BillingPage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-center">
-          <div className="px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800">
+          <div className="px-4 py-2.5 rounded-xl surface-subpanel bg-slate-950 border border-slate-800">
             <div className="text-[10px] text-slate-400 uppercase font-semibold">Apps Today</div>
-            <div className="text-base font-bold text-white mt-0.5">
+            <div className="text-base font-bold text-adaptive text-white mt-0.5">
               {usage?.applicationsToday ?? 0} / {usage?.dailyApplicationLimit ?? summary?.plan?.limits?.maxDailyApplications ?? 5}
             </div>
           </div>
-          <div className="px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800">
+          <div className="px-4 py-2.5 rounded-xl surface-subpanel bg-slate-950 border border-slate-800">
             <div className="text-[10px] text-slate-400 uppercase font-semibold">AI Credits Used</div>
             <div className="text-base font-bold text-blue-400 mt-0.5">
               {usage?.aiCreditsUsedToday ?? 0} / {usage?.aiCreditsPerDay ?? summary?.plan?.limits?.aiCreditsPerDay ?? 20}
             </div>
           </div>
-          <div className="px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 col-span-2 sm:col-span-1">
+          <div className="px-4 py-2.5 rounded-xl surface-subpanel bg-slate-950 border border-slate-800 col-span-2 sm:col-span-1">
             <div className="text-[10px] text-slate-400 uppercase font-semibold">AI Credits Left</div>
             <div className="text-base font-bold text-emerald-400 mt-0.5">
               {usage?.aiCreditsRemaining ?? 20}
@@ -204,7 +204,7 @@ export const BillingPage: React.FC = () => {
       </div>
 
       {checkoutFeedback && (
-        <div className="alert bg-slate-900 border border-blue-500/30 text-slate-200 text-xs flex items-center gap-2">
+        <div className="alert surface-panel bg-slate-900 border border-blue-500/30 text-adaptive text-slate-200 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-blue-400 shrink-0" />
           <span>{checkoutFeedback}</span>
         </div>
@@ -219,13 +219,13 @@ export const BillingPage: React.FC = () => {
               key={plan.id}
               className={`rounded-2xl p-6 border flex flex-col justify-between transition-all ${
                 plan.highlighted || plan.id === 'pro'
-                  ? 'bg-gradient-to-b from-blue-950/40 to-slate-900 border-blue-500/40 shadow-lg shadow-blue-900/10'
-                  : 'bg-slate-900 border-slate-800'
+                  ? 'bg-gradient-to-b from-blue-50 to-white border-blue-300 shadow-lg shadow-blue-900/10 dark:from-blue-950/40 dark:to-slate-900 dark:border-blue-500/40'
+                  : 'surface-panel bg-slate-900 border-slate-800'
               }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <h3 className="font-bold text-base text-white">{plan.name}</h3>
+                  <h3 className="font-bold text-base text-adaptive text-white">{plan.name}</h3>
                   {plan.id === 'pro' && (
                     <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold flex items-center gap-1">
                       <Zap className="w-3 h-3" /> Popular
@@ -234,14 +234,14 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 <div className="flex items-baseline gap-1 mt-2">
-                  <span className="text-3xl font-bold text-white">{plan.priceDisplay}</span>
+                  <span className="text-3xl font-bold text-adaptive text-white">{plan.priceDisplay}</span>
                   <span className="text-xs text-slate-400">/ month</span>
                 </div>
                 <p className="text-xs text-slate-400 mt-2">{plan.tagline}</p>
 
                 <ul className="space-y-2.5 mt-5 pt-4 border-t border-slate-800">
                   {(plan.features || []).map((feat: string, i: number) => (
-                    <li key={i} className="flex items-start gap-2 text-xs text-slate-300">
+                    <li key={i} className="flex items-start gap-2 text-xs text-adaptive text-slate-300">
                       <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                       <span>{feat}</span>
                     </li>

@@ -449,20 +449,14 @@ export const DiscoverJobsPage: React.FC = () => {
                   experienceMode !== 'any' ? 'text-emerald-400' : 'text-adaptive text-slate-300'
                 }`}
               >
-                <option value="any" className="bg-slate-950 text-slate-300">
-                  Experience: Any
-                </option>
-                <option value="fresher" className="bg-slate-950 text-emerald-300">
-                  Fresher &amp; 0-1 YOE
-                </option>
+                <option value="any">Experience: Any</option>
+                <option value="fresher">Fresher &amp; 0-1 YOE</option>
                 {Array.from({ length: 31 }, (_, yr) => (
-                  <option key={yr} value={String(yr)} className="bg-slate-950 text-slate-200">
+                  <option key={yr} value={String(yr)}>
                     {yr === 0 ? '0 Years (Fresher)' : yr === 1 ? '1 Year YOE' : `${yr} Years YOE`}
                   </option>
                 ))}
-                <option value="custom" className="bg-slate-950 text-blue-300">
-                  Custom / Manual YOE
-                </option>
+                <option value="custom">Custom / Manual YOE</option>
               </select>
 
               <div className="h-4 w-px bg-slate-800" />

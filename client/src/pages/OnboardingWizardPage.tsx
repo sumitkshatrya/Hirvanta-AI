@@ -17,14 +17,18 @@ import {
   Trash2,
   X,
   Building,
-  Globe
+  Globe,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuthStore } from '../store/useAuthStore';
+import { useThemeStore } from '../store/useThemeStore';
 
 export const OnboardingWizardPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuthStore();
+  const { theme, toggleTheme } = useThemeStore();
   const [step, setStep] = useState(1);
   const [uploading, setUploading] = useState(false);
   const [reviewTab, setReviewTab] = useState<'personal' | 'experience' | 'education' | 'skills' | 'projects' | 'preferences'>('personal');
@@ -341,8 +345,19 @@ export const OnboardingWizardPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0d14] flex flex-col justify-center items-center p-4 sm:p-8">
+    <div className="min-h-screen app-shell bg-[#0a0d14] flex flex-col justify-center items-center p-4 sm:p-8">
       <div className="w-full max-w-4xl space-y-6">
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="h-8 w-8 rounded-lg surface-panel border border-slate-700/60 text-slate-400 hover:text-blue-400 flex items-center justify-center transition-colors"
+            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            aria-label="Toggle theme"
+          >
+            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        </div>
         {/* Progress Tracker */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div className="flex items-center gap-2">
@@ -381,17 +396,17 @@ export const OnboardingWizardPage: React.FC = () => {
 
         {/* Step 1: Upload */}
         {step === 1 && (
-          <div className="p-4 sm:p-8 rounded-2xl sm:rounded-3xl border border-slate-800 bg-[#0d121f] text-center space-y-6">
+          <div className="p-4 sm:p-8 rounded-2xl sm:rounded-3xl border border-slate-800 surface-panel bg-[#0d121f] text-center space-y-6">
             <div className="max-w-md mx-auto space-y-2">
-              <h2 className="text-xl font-bold text-white">Upload Your Resume (PDF / DOCX)</h2>
+              <h2 className="text-xl font-bold text-adaptive text-white">Upload Your Resume (PDF / DOCX)</h2>
               <p className="text-xs text-slate-400">
                 Hirvanta AI parses your contact details, exact address/location, work history, education, skills, and projects. You will review and edit every single detail in the next step before autonomous applications begin.
               </p>
             </div>
 
-            <div className="border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-2xl p-8 max-w-md mx-auto cursor-pointer transition-colors bg-slate-950/40">
+            <div className="border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-2xl p-8 max-w-md mx-auto cursor-pointer transition-colors surface-subpanel bg-slate-950/40">
               <Upload className={`w-10 h-10 mx-auto text-blue-500 mb-3 ${uploading ? 'animate-bounce' : ''}`} />
-              <p className="text-sm font-bold text-slate-200">
+              <p className="text-sm font-bold text-adaptive text-slate-200">
                 {uploading ? 'Reading & Extracting Resume Facts...' : 'Drag & drop or choose file'}
               </p>
               <p className="text-[11px] text-slate-500 mt-1">PDF, DOCX, DOC up to 10MB</p>
@@ -415,10 +430,10 @@ export const OnboardingWizardPage: React.FC = () => {
 
         {/* Step 2: Comprehensive Review & Edit Section */}
         {step === 2 && (
-          <div className="p-6 sm:p-8 rounded-3xl border border-slate-800 bg-[#0d121f] space-y-6">
+          <div className="p-6 sm:p-8 rounded-3xl border border-slate-800 surface-panel bg-[#0d121f] space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
               <div>
-                <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <h2 className="text-lg font-bold text-adaptive text-white flex items-center gap-2">
                   <span>Review & Edit Extracted Facts</span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
                     <ShieldCheck className="w-3 h-3" />
@@ -457,7 +472,7 @@ export const OnboardingWizardPage: React.FC = () => {
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   reviewTab === 'personal'
                     ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
-                    : 'text-slate-400 hover:text-white bg-slate-900/60'
+                    : 'surface-subpanel text-slate-400 hover:text-white bg-slate-900/60'
                 }`}
               >
                 <User className="w-3.5 h-3.5" />
@@ -470,7 +485,7 @@ export const OnboardingWizardPage: React.FC = () => {
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   reviewTab === 'experience'
                     ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
-                    : 'text-slate-400 hover:text-white bg-slate-900/60'
+                    : 'surface-subpanel text-slate-400 hover:text-white bg-slate-900/60'
                 }`}
               >
                 <Briefcase className="w-3.5 h-3.5" />
@@ -483,7 +498,7 @@ export const OnboardingWizardPage: React.FC = () => {
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   reviewTab === 'education'
                     ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
-                    : 'text-slate-400 hover:text-white bg-slate-900/60'
+                    : 'surface-subpanel text-slate-400 hover:text-white bg-slate-900/60'
                 }`}
               >
                 <GraduationCap className="w-3.5 h-3.5" />
@@ -496,7 +511,7 @@ export const OnboardingWizardPage: React.FC = () => {
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   reviewTab === 'skills'
                     ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
-                    : 'text-slate-400 hover:text-white bg-slate-900/60'
+                    : 'surface-subpanel text-slate-400 hover:text-white bg-slate-900/60'
                 }`}
               >
                 <Code2 className="w-3.5 h-3.5" />
@@ -509,7 +524,7 @@ export const OnboardingWizardPage: React.FC = () => {
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   reviewTab === 'projects'
                     ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
-                    : 'text-slate-400 hover:text-white bg-slate-900/60'
+                    : 'surface-subpanel text-slate-400 hover:text-white bg-slate-900/60'
                 }`}
               >
                 <FolderGit2 className="w-3.5 h-3.5" />
@@ -522,7 +537,7 @@ export const OnboardingWizardPage: React.FC = () => {
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   reviewTab === 'preferences'
                     ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
-                    : 'text-slate-400 hover:text-white bg-slate-900/60'
+                    : 'surface-subpanel text-slate-400 hover:text-white bg-slate-900/60'
                 }`}
               >
                 <Sliders className="w-3.5 h-3.5" />
@@ -548,7 +563,7 @@ export const OnboardingWizardPage: React.FC = () => {
                       value={parsedProfile.fullName}
                       onChange={(e) => setParsedProfile({ ...parsedProfile, fullName: e.target.value })}
                       placeholder="e.g. Rahul Sharma or Jane Doe"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200 focus:border-blue-500 focus:outline-none"
+                      className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200 focus:border-blue-500 focus:outline-none"
                     />
                   </div>
 
@@ -559,7 +574,7 @@ export const OnboardingWizardPage: React.FC = () => {
                       value={parsedProfile.headline}
                       onChange={(e) => setParsedProfile({ ...parsedProfile, headline: e.target.value })}
                       placeholder="e.g. Senior Full Stack Engineer & Distributed Systems Architect"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200 focus:border-blue-500 focus:outline-none"
+                      className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200 focus:border-blue-500 focus:outline-none"
                     />
                   </div>
 
@@ -570,7 +585,7 @@ export const OnboardingWizardPage: React.FC = () => {
                       value={parsedProfile.email}
                       onChange={(e) => setParsedProfile({ ...parsedProfile, email: e.target.value })}
                       placeholder="e.g. candidate@example.com"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200 focus:border-blue-500 focus:outline-none"
+                      className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200 focus:border-blue-500 focus:outline-none"
                     />
                   </div>
 
@@ -581,15 +596,15 @@ export const OnboardingWizardPage: React.FC = () => {
                       value={parsedProfile.phone}
                       onChange={(e) => setParsedProfile({ ...parsedProfile, phone: e.target.value })}
                       placeholder="e.g. +1 (555) 234-5678 or +91 98765 43210"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200 focus:border-blue-500 focus:outline-none"
+                      className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200 focus:border-blue-500 focus:outline-none"
                     />
                   </div>
 
                   {/* PROMINENT CURRENT LOCATION & ADDRESS */}
-                  <div className="sm:col-span-2 p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
+                  <div className="sm:col-span-2 p-4 rounded-xl surface-subpanel bg-slate-950/80 border border-slate-800 space-y-3">
                     <div className="flex items-center gap-2">
                       <MapPin className="w-4 h-4 text-emerald-400" />
-                      <span className="font-bold text-white text-xs">Address & Physical Location</span>
+                      <span className="font-bold text-adaptive text-white text-xs">Address & Physical Location</span>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -602,7 +617,7 @@ export const OnboardingWizardPage: React.FC = () => {
                           value={parsedProfile.currentLocation}
                           onChange={(e) => setParsedProfile({ ...parsedProfile, currentLocation: e.target.value })}
                           placeholder="e.g. Flat 402, Sector 62, Noida or 450 Mission St, San Francisco, CA 94105"
-                          className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100 font-medium focus:border-emerald-500 focus:outline-none"
+                          className="w-full surface-subpanel bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-adaptive text-slate-100 font-medium focus:border-emerald-500 focus:outline-none"
                         />
                         <p className="text-[11px] text-slate-500 mt-1">Used to evaluate commute, timezone compatibility, and regional job filters.</p>
                       </div>
@@ -614,7 +629,7 @@ export const OnboardingWizardPage: React.FC = () => {
                           value={parsedProfile.country}
                           onChange={(e) => setParsedProfile({ ...parsedProfile, country: e.target.value })}
                           placeholder="e.g. United States, India, Canada, United Kingdom"
-                          className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100 font-medium focus:border-emerald-500 focus:outline-none"
+                          className="w-full surface-subpanel bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-adaptive text-slate-100 font-medium focus:border-emerald-500 focus:outline-none"
                         />
                       </div>
                     </div>
@@ -632,7 +647,7 @@ export const OnboardingWizardPage: React.FC = () => {
                         const parsed = parseFloat(e.target.value);
                         setParsedProfile({ ...parsedProfile, yearsOfExperience: Number.isNaN(parsed) ? 0 : Math.max(0, parsed) });
                       }}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200 focus:border-blue-500 focus:outline-none"
+                      className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200 focus:border-blue-500 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -663,7 +678,7 @@ export const OnboardingWizardPage: React.FC = () => {
                 ) : (
                   <div className="space-y-4">
                     {parsedProfile.workHistory.map((job: any, index: number) => (
-                      <div key={index} className="p-5 rounded-2xl border border-slate-800 bg-slate-950/60 space-y-4 relative">
+                      <div key={index} className="p-5 rounded-2xl border border-slate-800 surface-subpanel bg-slate-950/60 space-y-4 relative">
                         <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
                           <span className="text-xs font-bold text-blue-400 flex items-center gap-1.5">
                             <Building className="w-3.5 h-3.5" />
@@ -687,7 +702,7 @@ export const OnboardingWizardPage: React.FC = () => {
                               value={job.company}
                               onChange={(e) => updateWorkExperience(index, 'company', e.target.value)}
                               placeholder="e.g. Google, Stripe, Vanguard Systems"
-                              className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                              className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                             />
                           </div>
 
@@ -698,7 +713,7 @@ export const OnboardingWizardPage: React.FC = () => {
                               value={job.role}
                               onChange={(e) => updateWorkExperience(index, 'role', e.target.value)}
                               placeholder="e.g. Senior Software Engineer"
-                              className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                              className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                             />
                           </div>
 
@@ -709,7 +724,7 @@ export const OnboardingWizardPage: React.FC = () => {
                               value={job.location || ''}
                               onChange={(e) => updateWorkExperience(index, 'location', e.target.value)}
                               placeholder="e.g. San Francisco, CA or Remote"
-                              className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                              className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                             />
                           </div>
 
@@ -721,7 +736,7 @@ export const OnboardingWizardPage: React.FC = () => {
                                 value={job.startDate}
                                 onChange={(e) => updateWorkExperience(index, 'startDate', e.target.value)}
                                 placeholder="e.g. 2021-08 or Aug 2021"
-                                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                                className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                               />
                             </div>
                             <div className="flex-1">
@@ -732,7 +747,7 @@ export const OnboardingWizardPage: React.FC = () => {
                                 value={job.current ? 'Present' : job.endDate || ''}
                                 onChange={(e) => updateWorkExperience(index, 'endDate', e.target.value)}
                                 placeholder="e.g. 2024-01 or Present"
-                                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200 disabled:opacity-50"
+                                className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200 disabled:opacity-50"
                               />
                             </div>
                           </div>
@@ -757,7 +772,7 @@ export const OnboardingWizardPage: React.FC = () => {
                               value={job.description}
                               onChange={(e) => updateWorkExperience(index, 'description', e.target.value)}
                               placeholder="Summarize your primary duties and responsibilities..."
-                              className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200 text-xs"
+                              className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200 text-xs"
                             />
                           </div>
 
@@ -785,7 +800,7 @@ export const OnboardingWizardPage: React.FC = () => {
                                   value={bullet}
                                   onChange={(e) => updateAchievementBullet(index, bIndex, e.target.value)}
                                   placeholder="e.g. Scaled system throughput by 30%..."
-                                  className="flex-1 bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200 text-xs"
+                                  className="flex-1 surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200 text-xs"
                                 />
                                 <button
                                   type="button"
@@ -823,7 +838,7 @@ export const OnboardingWizardPage: React.FC = () => {
                 </div>
 
                 {parsedProfile.education?.map((edu: any, index: number) => (
-                  <div key={index} className="p-5 rounded-2xl border border-slate-800 bg-slate-950/60 space-y-4">
+                  <div key={index} className="p-5 rounded-2xl border border-slate-800 surface-subpanel bg-slate-950/60 space-y-4">
                     <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
                       <span className="text-xs font-bold text-blue-400 flex items-center gap-1.5">
                         <GraduationCap className="w-3.5 h-3.5" />
@@ -847,7 +862,7 @@ export const OnboardingWizardPage: React.FC = () => {
                           value={edu.institution}
                           onChange={(e) => updateEducation(index, 'institution', e.target.value)}
                           placeholder="e.g. Columbia University or Delhi Technological University"
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                          className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                         />
                       </div>
 
@@ -858,7 +873,7 @@ export const OnboardingWizardPage: React.FC = () => {
                           value={edu.degree}
                           onChange={(e) => updateEducation(index, 'degree', e.target.value)}
                           placeholder="e.g. Bachelor of Science, B.Tech, M.S."
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                          className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                         />
                       </div>
 
@@ -869,7 +884,7 @@ export const OnboardingWizardPage: React.FC = () => {
                           value={edu.fieldOfStudy}
                           onChange={(e) => updateEducation(index, 'fieldOfStudy', e.target.value)}
                           placeholder="e.g. Computer Science, Information Technology"
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                          className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                         />
                       </div>
 
@@ -881,7 +896,7 @@ export const OnboardingWizardPage: React.FC = () => {
                             value={edu.endDate || ''}
                             onChange={(e) => updateEducation(index, 'endDate', e.target.value)}
                             placeholder="e.g. 2021"
-                            className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                            className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                           />
                         </div>
                         <div className="flex-1">
@@ -891,7 +906,7 @@ export const OnboardingWizardPage: React.FC = () => {
                             value={edu.grade || ''}
                             onChange={(e) => updateEducation(index, 'grade', e.target.value)}
                             placeholder="e.g. 3.9 GPA or 8.8 CGPA"
-                            className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                            className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                           />
                         </div>
                       </div>
@@ -909,7 +924,7 @@ export const OnboardingWizardPage: React.FC = () => {
                 </p>
 
                 {/* Add Skill Bar */}
-                <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-wrap items-center gap-3">
+                <div className="p-4 rounded-xl surface-subpanel bg-slate-950/70 border border-slate-800 flex flex-wrap items-center gap-3">
                   <div className="flex-1 min-w-[180px]">
                     <label className="block text-[11px] text-slate-400 mb-1">Skill Name</label>
                     <input
@@ -917,7 +932,7 @@ export const OnboardingWizardPage: React.FC = () => {
                       value={newSkillName}
                       onChange={(e) => setNewSkillName(e.target.value)}
                       placeholder="e.g. GraphQL, Tailwind CSS, Kubernetes"
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-slate-200"
+                      className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-adaptive text-slate-200"
                     />
                   </div>
 
@@ -926,7 +941,7 @@ export const OnboardingWizardPage: React.FC = () => {
                     <select
                       value={newSkillLevel}
                       onChange={(e: any) => setNewSkillLevel(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-slate-200"
+                      className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-adaptive text-slate-200"
                     >
                       <option value="beginner">Beginner</option>
                       <option value="intermediate">Intermediate</option>
@@ -940,7 +955,7 @@ export const OnboardingWizardPage: React.FC = () => {
                     <select
                       value={newSkillCategory}
                       onChange={(e) => setNewSkillCategory(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-slate-200"
+                      className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-adaptive text-slate-200"
                     >
                       <option value="Frontend">Frontend</option>
                       <option value="Backend">Backend</option>
@@ -965,12 +980,12 @@ export const OnboardingWizardPage: React.FC = () => {
                 </div>
 
                 {/* Skill Chips */}
-                <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/40">
+                <div className="p-4 rounded-xl border border-slate-800 surface-subpanel bg-slate-950/40">
                   <div className="flex flex-wrap gap-2">
                     {parsedProfile.skills?.map((skill: any, index: number) => (
                       <span
                         key={index}
-                        className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-200 hover:border-slate-700 transition-colors"
+                        className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg surface-panel bg-slate-900 border border-slate-800 text-adaptive text-slate-200 hover:border-slate-700 transition-colors"
                       >
                         <span className="font-semibold">{skill.name}</span>
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 capitalize">
@@ -1008,7 +1023,7 @@ export const OnboardingWizardPage: React.FC = () => {
                 </div>
 
                 {parsedProfile.projects?.map((proj: any, index: number) => (
-                  <div key={index} className="p-5 rounded-2xl border border-slate-800 bg-slate-950/60 space-y-4">
+                  <div key={index} className="p-5 rounded-2xl border border-slate-800 surface-subpanel bg-slate-950/60 space-y-4">
                     <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
                       <span className="text-xs font-bold text-blue-400 flex items-center gap-1.5">
                         <FolderGit2 className="w-3.5 h-3.5" />
@@ -1032,7 +1047,7 @@ export const OnboardingWizardPage: React.FC = () => {
                           value={proj.name}
                           onChange={(e) => updateProject(index, 'name', e.target.value)}
                           placeholder="e.g. Distributed Task Orchestrator"
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                          className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                         />
                       </div>
 
@@ -1043,7 +1058,7 @@ export const OnboardingWizardPage: React.FC = () => {
                           value={proj.role || ''}
                           onChange={(e) => updateProject(index, 'role', e.target.value)}
                           placeholder="e.g. Lead Architect or Full Stack Developer"
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                          className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                         />
                       </div>
 
@@ -1054,7 +1069,7 @@ export const OnboardingWizardPage: React.FC = () => {
                           value={proj.description}
                           onChange={(e) => updateProject(index, 'description', e.target.value)}
                           placeholder="Describe the problem, architecture, and impact of the project..."
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200 text-xs"
+                          className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200 text-xs"
                         />
                       </div>
 
@@ -1065,7 +1080,7 @@ export const OnboardingWizardPage: React.FC = () => {
                           value={proj.liveUrl || ''}
                           onChange={(e) => updateProject(index, 'liveUrl', e.target.value)}
                           placeholder="https://example.com"
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                          className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                         />
                       </div>
 
@@ -1076,7 +1091,7 @@ export const OnboardingWizardPage: React.FC = () => {
                           value={proj.repoUrl || ''}
                           onChange={(e) => updateProject(index, 'repoUrl', e.target.value)}
                           placeholder="https://github.com/..."
-                          className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200"
+                          className="w-full surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-adaptive text-slate-200"
                         />
                       </div>
                     </div>
@@ -1093,7 +1108,7 @@ export const OnboardingWizardPage: React.FC = () => {
                 </p>
 
                 {/* Desired Titles */}
-                <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                <div className="p-4 rounded-xl surface-subpanel bg-slate-950/70 border border-slate-800 space-y-2">
                   <label className="block text-xs font-semibold text-slate-300">Target Job Titles</label>
                   <div className="flex flex-wrap gap-2">
                     {parsedProfile.preferences?.desiredJobTitles?.map((title: string, i: number) => (
@@ -1115,7 +1130,7 @@ export const OnboardingWizardPage: React.FC = () => {
                       value={newTitle}
                       onChange={(e) => setNewTitle(e.target.value)}
                       placeholder="Add target title (e.g. Lead DevOps Engineer)..."
-                      className="w-72 bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-slate-200"
+                      className="w-72 surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-adaptive text-slate-200"
                     />
                     <button
                       type="button"
@@ -1129,7 +1144,7 @@ export const OnboardingWizardPage: React.FC = () => {
                 </div>
 
                 {/* Target Countries */}
-                <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                <div className="p-4 rounded-xl surface-subpanel bg-slate-950/70 border border-slate-800 space-y-2">
                   <label className="block text-xs font-semibold text-slate-300">Target Countries / Regions</label>
                   <div className="flex flex-wrap gap-2">
                     {parsedProfile.preferences?.desiredCountries?.map((country: string, i: number) => (
@@ -1152,7 +1167,7 @@ export const OnboardingWizardPage: React.FC = () => {
                       value={newCountry}
                       onChange={(e) => setNewCountry(e.target.value)}
                       placeholder="Add country (e.g. United Kingdom, Germany)..."
-                      className="w-72 bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-slate-200"
+                      className="w-72 surface-subpanel bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-adaptive text-slate-200"
                     />
                     <button
                       type="button"
@@ -1176,7 +1191,7 @@ export const OnboardingWizardPage: React.FC = () => {
                           preferences: { ...parsedProfile.preferences, workplaceType: e.target.value },
                         })
                       }
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
+                      className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200"
                     >
                       <option value="remote">100% Remote Only</option>
                       <option value="hybrid">Hybrid</option>
@@ -1201,7 +1216,7 @@ export const OnboardingWizardPage: React.FC = () => {
                         });
                       }}
                       placeholder="e.g. 130000"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
+                      className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200"
                     />
                   </div>
 
@@ -1221,7 +1236,7 @@ export const OnboardingWizardPage: React.FC = () => {
                           },
                         });
                       }}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200"
+                      className="w-full surface-subpanel bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-adaptive text-slate-200"
                     />
                   </div>
                 </div>
@@ -1254,19 +1269,19 @@ export const OnboardingWizardPage: React.FC = () => {
 
         {/* Step 3: Setup & Launch */}
         {step === 3 && (
-          <div className="p-4 sm:p-8 rounded-2xl sm:rounded-3xl border border-slate-800 bg-[#0d121f] text-center space-y-6">
+          <div className="p-4 sm:p-8 rounded-2xl sm:rounded-3xl border border-slate-800 surface-panel bg-[#0d121f] text-center space-y-6">
             <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto border border-emerald-500/30">
               <CheckCircle2 className="w-7 h-7" />
             </div>
 
             <div className="max-w-md mx-auto space-y-2">
-              <h2 className="text-xl font-bold text-white">Autonomous Operation Ready!</h2>
+              <h2 className="text-xl font-bold text-adaptive text-white">Autonomous Operation Ready!</h2>
               <p className="text-xs text-slate-400 leading-relaxed">
                 Your verified candidate facts (including contact details, address, work history, education, and skills) are anchored. Hirvanta AI is prepared to discover opportunities worldwide, generate company-specific applications, submit them through authorized adapters, and alert you on interview invitations.
               </p>
             </div>
 
-            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-left text-xs max-w-md mx-auto space-y-2">
+            <div className="p-4 rounded-xl surface-subpanel bg-slate-950 border border-slate-800 text-left text-xs max-w-md mx-auto space-y-2">
               <div className="flex items-center gap-2 text-slate-300">
                 <span className="text-emerald-400 font-bold">✓</span>
                 <span>Verified Candidate: <strong>{parsedProfile.fullName}</strong> ({parsedProfile.currentLocation})</span>

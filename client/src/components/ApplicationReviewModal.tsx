@@ -202,7 +202,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
             </div>
 
             {showResumePreview && application.tailoredResumeContent && (
-              <pre className="p-3 rounded-lg bg-[#090b10] border border-slate-800 text-[11px] text-slate-300 whitespace-pre-wrap font-mono max-h-48 overflow-y-auto">
+              <pre className="p-3 rounded-lg surface-subpanel bg-[#090b10] border border-slate-800 text-[11px] text-adaptive text-slate-300 whitespace-pre-wrap font-mono max-h-48 overflow-y-auto">
                 {application.tailoredResumeContent}
               </pre>
             )}
@@ -244,7 +244,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
                       type="text"
                       value={ans.answer}
                       onChange={(e) => handleAnswerChange(idx, e.target.value)}
-                      className="w-full h-8 px-2.5 rounded-lg bg-[#090b10] border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+                      className="w-full h-8 px-2.5 rounded-lg surface-panel bg-[#090b10] border border-slate-800 text-xs text-adaptive text-slate-200 focus:outline-none focus:border-blue-500"
                     />
                   </div>
                 ))}
@@ -268,12 +268,12 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0 bg-[#0d111a]">
+        <div className="px-6 py-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0 surface-panel bg-[#0d111a]">
           <button
             type="button"
             onClick={handleSaveForLater}
             disabled={savingDraft || submitting}
-            className="h-9 px-4 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs font-semibold text-slate-300 disabled:opacity-50"
+            className="h-9 px-4 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs font-semibold text-adaptive text-slate-300 disabled:opacity-50"
           >
             {savingDraft ? 'Saving...' : 'Save Draft for Later'}
           </button>

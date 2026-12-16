@@ -51,9 +51,9 @@ export const AIAgentsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="surface-panel bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2">
+          <h1 className="text-xl font-bold text-adaptive text-white flex items-center gap-2">
             <Bot className="w-5 h-5 text-blue-400" /> Autonomous AI Career Agents (11 Specialized Agents)
           </h1>
           <p className="text-xs text-slate-400">
@@ -62,7 +62,7 @@ export const AIAgentsPage: React.FC = () => {
         </div>
         <div className="flex items-center gap-2">
           <select
-            className="select select-bordered select-sm bg-slate-950 border-slate-800 text-slate-200"
+            className="select select-bordered select-sm surface-subpanel bg-slate-950 border-slate-800 text-adaptive text-slate-200"
             value={selectedAgent}
             onChange={(e) => setSelectedAgent(e.target.value)}
           >
@@ -85,16 +85,16 @@ export const AIAgentsPage: React.FC = () => {
       </div>
 
       {statusMsg && (
-        <div className="alert bg-slate-900 border border-blue-500/30 text-xs text-slate-200">
+        <div className="alert surface-panel bg-slate-900 border border-blue-500/30 text-xs text-adaptive text-slate-200">
           <span>{statusMsg}</span>
         </div>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {agents.map((agent) => (
-          <div key={agent.agentType} className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">
+          <div key={agent.agentType} className="surface-panel bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-sm text-white">{agent.agentName}</span>
+              <span className="font-semibold text-sm text-adaptive text-white">{agent.agentName}</span>
               {agent.requiresHumanApproval ? (
                 <span className="badge badge-warning badge-xs gap-1">
                   <ShieldAlert className="w-3 h-3" /> Approval Gate
@@ -113,18 +113,18 @@ export const AIAgentsPage: React.FC = () => {
         ))}
       </div>
 
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-        <h2 className="text-sm font-bold text-white flex items-center gap-2">
+      <div className="surface-panel bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <h2 className="text-sm font-bold text-adaptive text-white flex items-center gap-2">
           <Clock className="w-4 h-4 text-blue-400" /> Agent Execution Audit History ({executions.length})
         </h2>
         <div className="space-y-2">
           {executions.map((ex) => (
             <div
               key={ex._id}
-              className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
+              className="p-3 rounded-xl surface-subpanel bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
             >
               <div>
-                <div className="font-semibold text-white">{ex.agentName}</div>
+                <div className="font-semibold text-adaptive text-white">{ex.agentName}</div>
                 <div className="text-slate-400">
                   Status: {ex.status} • Credits: {ex.costCreditsUsed}/{ex.maxCostCredits} • Attempts: {ex.attemptsMade}
                 </div>

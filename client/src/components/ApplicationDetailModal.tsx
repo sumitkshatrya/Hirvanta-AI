@@ -242,12 +242,12 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
               <p className="text-emerald-300 font-semibold">Compensation: {offerDetails.compensation}</p>
             )}
             {offerDetails?.summary && (
-              <p className="text-slate-300 whitespace-pre-wrap leading-relaxed bg-slate-950/50 p-3 rounded-lg border border-emerald-500/20">
+              <p className="text-adaptive text-slate-300 whitespace-pre-wrap leading-relaxed surface-subpanel bg-slate-950/50 p-3 rounded-lg border border-emerald-500/20">
                 {offerDetails.summary}
               </p>
             )}
             {offerDetails?.nextSteps && (
-              <p className="text-emerald-200/90 text-[11px]">Next Steps: {offerDetails.nextSteps}</p>
+              <p className="text-emerald-700 dark:text-emerald-200/90 text-[11px]">Next Steps: {offerDetails.nextSteps}</p>
             )}
           </div>
         )}
@@ -279,7 +279,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
               <p className="text-slate-300 leading-relaxed">{rejectionDetails.reason}</p>
             )}
             {rejectionDetails?.feedback && (
-              <p className="text-slate-300 whitespace-pre-wrap leading-relaxed bg-slate-950/50 p-3 rounded-lg border border-rose-500/20">
+              <p className="text-adaptive text-slate-300 whitespace-pre-wrap leading-relaxed surface-subpanel bg-slate-950/50 p-3 rounded-lg border border-rose-500/20">
                 {rejectionDetails.feedback}
               </p>
             )}

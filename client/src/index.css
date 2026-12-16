@@ -33,13 +33,21 @@ html.dark {
 }
 
 /* Light theme surface compatibility for dark-first utility classes */
+html:not(.dark) {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
 html:not(.dark) body {
   background-color: #f8fafc;
   color: #0f172a;
 }
 
 html:not(.dark) .app-shell {
-  background-color: #f8fafc;
+  background-color: #f8fafc !important;
   color: #0f172a;
 }
 
@@ -47,6 +55,7 @@ html:not(.dark) .surface-panel {
   background-color: #ffffff !important;
   border-color: #e2e8f0 !important;
   color: #0f172a !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
 html:not(.dark) .surface-subpanel {
@@ -55,16 +64,117 @@ html:not(.dark) .surface-subpanel {
   color: #0f172a !important;
 }
 
+html:not(.dark) .surface-subpanel input.surface-subpanel:not(.bg-transparent),
+html:not(.dark) .surface-subpanel select.surface-subpanel,
+html:not(.dark) .surface-subpanel textarea.surface-subpanel {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+}
+
+html:not(.dark) .surface-panel .text-slate-100:not([class*="bg-"]),
 html:not(.dark) .surface-panel .text-slate-200:not([class*="bg-"]),
 html:not(.dark) .surface-panel .text-slate-300:not([class*="bg-"]),
+html:not(.dark) .surface-subpanel .text-slate-100:not([class*="bg-"]),
 html:not(.dark) .surface-subpanel .text-slate-200:not([class*="bg-"]),
-html:not(.dark) .surface-subpanel .text-slate-300:not([class*="bg-"]) {
+html:not(.dark) .surface-subpanel .text-slate-300:not([class*="bg-"]),
+html:not(.dark) .app-shell .text-slate-100:not([class*="bg-"]),
+html:not(.dark) .app-shell .text-slate-200:not([class*="bg-"]),
+html:not(.dark) .app-shell .text-slate-300:not([class*="bg-"]) {
   color: #1e293b;
 }
 
-html:not(.dark) .surface-panel .text-white:not([class*="bg-blue-"]):not([class*="bg-emerald-"]):not([class*="bg-amber-"]):not([class*="bg-rose-"]):not([class*="bg-indigo-"]):not([class*="bg-violet-"]):not([class*="bg-red-"]),
-html:not(.dark) .surface-subpanel .text-white:not([class*="bg-blue-"]):not([class*="bg-emerald-"]):not([class*="bg-amber-"]):not([class*="bg-rose-"]):not([class*="bg-indigo-"]):not([class*="bg-violet-"]):not([class*="bg-red-"]) {
+html:not(.dark) .surface-panel .text-slate-400,
+html:not(.dark) .surface-subpanel .text-slate-400,
+html:not(.dark) .app-shell .text-slate-400 {
+  color: #475569;
+}
+
+html:not(.dark) .surface-panel .text-white:not([class*="bg-blue-"]):not([class*="bg-emerald-"]):not([class*="bg-amber-"]):not([class*="bg-rose-"]):not([class*="bg-indigo-"]):not([class*="bg-violet-"]):not([class*="bg-red-"]):not([class*="bg-cyan-"]),
+html:not(.dark) .surface-subpanel .text-white:not([class*="bg-blue-"]):not([class*="bg-emerald-"]):not([class*="bg-amber-"]):not([class*="bg-rose-"]):not([class*="bg-indigo-"]):not([class*="bg-violet-"]):not([class*="bg-red-"]):not([class*="bg-cyan-"]),
+html:not(.dark) .app-shell .text-white:not([class*="bg-blue-"]):not([class*="bg-emerald-"]):not([class*="bg-amber-"]):not([class*="bg-rose-"]):not([class*="bg-indigo-"]):not([class*="bg-violet-"]):not([class*="bg-red-"]):not([class*="bg-cyan-"]):not([class*="from-blue-"]):not([class*="from-emerald-"]) {
   color: #0f172a;
+}
+
+/* Light-mode border, divider, pill, input & hover compatibility */
+html:not(.dark) .app-shell [class*="border-slate-800"],
+html:not(.dark) .surface-panel [class*="border-slate-800"],
+html:not(.dark) .surface-subpanel [class*="border-slate-800"] {
+  border-color: #e2e8f0 !important;
+}
+
+html:not(.dark) .app-shell [class*="border-slate-700"],
+html:not(.dark) .surface-panel [class*="border-slate-700"],
+html:not(.dark) .surface-subpanel [class*="border-slate-700"] {
+  border-color: #cbd5e1 !important;
+}
+
+html:not(.dark) .app-shell [class*="divide-slate-800"] > :not([hidden]) ~ :not([hidden]),
+html:not(.dark) .surface-panel [class*="divide-slate-800"] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e2e8f0 !important;
+}
+
+html:not(.dark) .app-shell .bg-slate-800:not([class*="hover:bg-"]) {
+  background-color: #e2e8f0;
+  color: #1e293b;
+}
+
+html:not(.dark) .app-shell [class*="hover:bg-slate-800"]:hover,
+html:not(.dark) .app-shell [class*="hover:bg-slate-900"]:hover {
+  background-color: #e2e8f0 !important;
+}
+
+html:not(.dark) .app-shell tr[class*="hover:bg-slate-800"]:hover {
+  background-color: #f1f5f9 !important;
+}
+
+html:not(.dark) .app-shell [class*="hover:text-white"]:not([class*="hover:bg-blue-"]):not([class*="hover:bg-emerald-"]):not([class*="hover:bg-indigo-"]):not([class*="hover:bg-rose-"]):not([class*="bg-blue-"]):not([class*="bg-emerald-"]):not([class*="bg-indigo-"]):hover,
+html:not(.dark) .app-shell [class*="hover:text-slate-100"]:hover,
+html:not(.dark) .app-shell [class*="hover:text-slate-200"]:hover {
+  color: #0f172a !important;
+}
+
+html:not(.dark) .app-shell select,
+html:not(.dark) .app-shell select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+html:not(.dark) .app-shell input::placeholder,
+html:not(.dark) .app-shell textarea::placeholder {
+  color: #94a3b8;
+}
+
+/* Light-mode accessible semantic accent text (override pastel -300/-400 on light backgrounds) */
+html:not(.dark) .app-shell .text-emerald-300,
+html:not(.dark) .app-shell .text-emerald-400 {
+  color: #047857;
+}
+html:not(.dark) .app-shell .text-blue-300,
+html:not(.dark) .app-shell .text-blue-400 {
+  color: #1d4ed8;
+}
+html:not(.dark) .app-shell .text-indigo-300,
+html:not(.dark) .app-shell .text-indigo-400 {
+  color: #4338ca;
+}
+html:not(.dark) .app-shell .text-violet-300,
+html:not(.dark) .app-shell .text-violet-400,
+html:not(.dark) .app-shell .text-purple-400 {
+  color: #6d28d9;
+}
+html:not(.dark) .app-shell .text-amber-300,
+html:not(.dark) .app-shell .text-amber-400 {
+  color: #b45309;
+}
+html:not(.dark) .app-shell .text-rose-300,
+html:not(.dark) .app-shell .text-rose-400 {
+  color: #be123c;
+}
+html:not(.dark) .app-shell .text-sky-300:not(.text-transparent),
+html:not(.dark) .app-shell .text-sky-400:not(.text-transparent),
+html:not(.dark) .app-shell .text-cyan-300:not(.text-transparent),
+html:not(.dark) .app-shell .text-cyan-400:not(.text-transparent) {
+  color: #0369a1;
 }
 
 html:not(.dark) .text-adaptive {

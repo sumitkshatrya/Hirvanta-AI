@@ -89,10 +89,10 @@ export const InterviewStudioPanel: React.FC = () => {
   const sessions: any[] = sessionsRes?.sessions || [];
 
   return (
-    <div className="space-y-6 bg-slate-900 border border-slate-800 rounded-2xl p-6 mt-6">
+    <div className="space-y-6 surface-panel bg-slate-900 border border-slate-800 rounded-2xl p-6 mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
         <div>
-          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+          <h2 className="text-lg font-bold text-adaptive text-white flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-blue-400" /> AI Interview Studio — Mock Rounds & Scoring
           </h2>
           <p className="text-xs text-slate-400">
@@ -110,20 +110,20 @@ export const InterviewStudioPanel: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
         <input
           type="text"
-          className="input input-bordered input-sm bg-slate-950 border-slate-800 text-slate-200"
+          className="input input-bordered input-sm surface-subpanel bg-slate-950 border-slate-800 text-adaptive text-slate-200"
           placeholder="Target Role"
           value={targetRole}
           onChange={(e) => setTargetRole(e.target.value)}
         />
         <input
           type="text"
-          className="input input-bordered input-sm bg-slate-950 border-slate-800 text-slate-200"
+          className="input input-bordered input-sm surface-subpanel bg-slate-950 border-slate-800 text-adaptive text-slate-200"
           placeholder="Company (optional)"
           value={companyName}
           onChange={(e) => setCompanyName(e.target.value)}
         />
         <select
-          className="select select-bordered select-sm bg-slate-950 border-slate-800 text-slate-200"
+          className="select select-bordered select-sm surface-subpanel bg-slate-950 border-slate-800 text-adaptive text-slate-200"
           value={roundType}
           onChange={(e) => setRoundType(e.target.value as any)}
         >
@@ -143,9 +143,9 @@ export const InterviewStudioPanel: React.FC = () => {
       </div>
 
       {activeSession && (
-        <div className="space-y-4 bg-slate-950/70 border border-slate-800 rounded-xl p-4">
+        <div className="space-y-4 surface-subpanel bg-slate-950/70 border border-slate-800 rounded-xl p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-sm font-semibold text-white">
+            <div className="text-sm font-semibold text-adaptive text-white">
               {activeSession.targetRole} {activeSession.companyName ? `@ ${activeSession.companyName}` : ''} ({activeSession.roundType})
             </div>
             <div className="flex gap-2 text-xs">
@@ -157,9 +157,9 @@ export const InterviewStudioPanel: React.FC = () => {
 
           <div className="space-y-3">
             {(activeSession.questions || []).map((q: any, idx: number) => (
-              <div key={q.questionId} className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+              <div key={q.questionId} className="p-3 rounded-xl surface-panel bg-slate-900 border border-slate-800 space-y-2">
                 <div className="flex justify-between gap-2">
-                  <div className="text-sm font-medium text-slate-100">
+                  <div className="text-sm font-medium text-adaptive text-slate-100">
                     Q{idx + 1}. {q.question}
                   </div>
                   <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-mono uppercase shrink-0">
@@ -168,7 +168,7 @@ export const InterviewStudioPanel: React.FC = () => {
                 </div>
 
                 {q.userAnswer ? (
-                  <div className="text-xs space-y-1 bg-slate-950 p-3 rounded-lg border border-slate-800">
+                  <div className="text-xs space-y-1 surface-subpanel bg-slate-950 p-3 rounded-lg border border-slate-800">
                     <div className="text-slate-300">
                       <span className="font-semibold text-slate-400">Your Answer:</span> {q.userAnswer}
                     </div>
@@ -181,7 +181,7 @@ export const InterviewStudioPanel: React.FC = () => {
                 ) : (
                   <div className="space-y-2">
                     <textarea
-                      className="textarea textarea-bordered textarea-sm w-full bg-slate-950 border-slate-800 text-slate-200"
+                      className="textarea textarea-bordered textarea-sm w-full surface-subpanel bg-slate-950 border-slate-800 text-adaptive text-slate-200"
                       rows={3}
                       placeholder="Write your answer (use STAR + concrete metrics) or tap Voice Input..."
                       value={answerDrafts[q.questionId] || ''}
@@ -235,10 +235,10 @@ export const InterviewStudioPanel: React.FC = () => {
                 type="button"
                 key={s._id}
                 onClick={() => setActiveSession(s)}
-                className="text-left p-3 rounded-xl bg-slate-950/60 border border-slate-800 hover:border-blue-500/40 flex justify-between items-center"
+                className="text-left p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800 hover:border-blue-500/40 flex justify-between items-center"
               >
                 <div>
-                  <div className="text-xs font-semibold text-white">{s.targetRole}</div>
+                  <div className="text-xs font-semibold text-adaptive text-white">{s.targetRole}</div>
                   <div className="text-[11px] text-slate-400">
                     {s.roundType} • {s.status}
                   </div>
