@@ -30,9 +30,9 @@ export const CareerGrowthPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="surface-panel bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2">
+          <h1 className="text-xl font-bold text-adaptive text-white flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-blue-400" /> Career Growth &amp; Skill Intelligence
           </h1>
           <p className="text-xs text-slate-400">
@@ -42,7 +42,7 @@ export const CareerGrowthPage: React.FC = () => {
         <div className="flex flex-wrap gap-2">
           <input
             type="text"
-            className="input input-bordered input-sm bg-slate-950 border-slate-800 text-slate-200"
+            className="input input-bordered input-sm surface-subpanel bg-slate-950 border-slate-800 text-adaptive text-slate-200"
             value={targetRole}
             onChange={(e) => setTargetRole(e.target.value)}
             placeholder="Target Role"
@@ -69,36 +69,36 @@ export const CareerGrowthPage: React.FC = () => {
       ) : latestReport ? (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div className="surface-panel bg-slate-900 border border-slate-800 rounded-xl p-4">
               <div className="text-xs text-slate-400">Market Readiness Score</div>
               <div className="text-2xl font-bold text-blue-400">{latestReport.readinessScore}%</div>
             </div>
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div className="surface-panel bg-slate-900 border border-slate-800 rounded-xl p-4">
               <div className="text-xs text-slate-400">Live Jobs Analyzed</div>
-              <div className="text-2xl font-bold text-white">{latestReport.jobsAnalyzedCount}</div>
+              <div className="text-2xl font-bold text-adaptive text-white">{latestReport.jobsAnalyzedCount}</div>
             </div>
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div className="surface-panel bg-slate-900 border border-slate-800 rounded-xl p-4">
               <div className="text-xs text-slate-400">Verified Matched Skills</div>
               <div className="text-2xl font-bold text-emerald-400">{latestReport.matchedSkills?.length || 0}</div>
             </div>
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div className="surface-panel bg-slate-900 border border-slate-800 rounded-xl p-4">
               <div className="text-xs text-slate-400">Priority Missing Skills</div>
               <div className="text-2xl font-bold text-amber-400">{latestReport.missingSkills?.length || 0}</div>
             </div>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+          <div className="surface-panel bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+            <h2 className="text-sm font-bold text-adaptive text-white flex items-center gap-2">
               <Layers className="w-4 h-4 text-blue-400" /> Market Skill Demand vs Verified Profile ({latestReport.targetRole})
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {(latestReport.marketDemandBreakdown || []).map((item: any) => (
                 <div
                   key={item.skill}
-                  className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between"
+                  className="p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800 flex items-center justify-between"
                 >
                   <div>
-                    <div className="text-sm font-medium text-white">{item.skill}</div>
+                    <div className="text-sm font-medium text-adaptive text-white">{item.skill}</div>
                     <div className="text-[11px] text-slate-400">
                       Seen in {item.demandCount} roles ({item.demandPercent}%) • {item.priority}
                     </div>
@@ -116,13 +116,13 @@ export const CareerGrowthPage: React.FC = () => {
           </div>
 
           {latestRoadmap && (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
+            <div className="surface-panel bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+              <h2 className="text-sm font-bold text-adaptive text-white flex items-center gap-2">
                 <Rocket className="w-4 h-4 text-emerald-400" /> 30 / 60 / 90-Day Learning Roadmap &amp; Projects
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {(latestRoadmap.phases || []).map((p: any) => (
-                  <div key={p.phase} className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                  <div key={p.phase} className="p-4 rounded-xl surface-subpanel bg-slate-950/70 border border-slate-800 space-y-2">
                     <div className="text-xs font-bold text-blue-400 uppercase">{p.title}</div>
                     <div className="flex flex-wrap gap-1">
                       {(p.focusSkills || []).map((s: string) => (
@@ -148,7 +148,7 @@ export const CareerGrowthPage: React.FC = () => {
           )}
         </div>
       ) : (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-400">
+        <div className="surface-panel bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-400">
           No Skill Gap Report yet. Enter your target role above and click &ldquo;Analyze Skill Gaps &amp; Build Roadmap&rdquo;.
         </div>
       )}

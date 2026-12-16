@@ -64,7 +64,7 @@ export const RecruiterOutreachPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-extrabold text-white tracking-tight flex items-center gap-2">
+          <h2 className="text-xl font-extrabold text-adaptive text-white tracking-tight flex items-center gap-2">
             <span>AI Recruiter Discovery & Outreach Agent</span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/30 flex items-center gap-1">
               <ShieldCheck className="w-3 h-3" />
@@ -78,13 +78,13 @@ export const RecruiterOutreachPage: React.FC = () => {
       </div>
 
       {/* Discover Recruiter Bar */}
-      <form onSubmit={handleDiscoverRecruiters} className="p-4 rounded-xl bg-slate-900/50 border border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
+      <form onSubmit={handleDiscoverRecruiters} className="p-4 rounded-xl surface-panel bg-slate-900/50 border border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
         <input
           type="text"
           value={discoverCompany}
           onChange={(e) => setDiscoverCompany(e.target.value)}
           placeholder="Enter target company name (e.g. Stripe, Cloudflare, Figma, Netflix)..."
-          className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+          className="flex-1 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-xs text-adaptive text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
         />
         <button
           type="submit"
@@ -98,7 +98,7 @@ export const RecruiterOutreachPage: React.FC = () => {
 
       {/* Discovered Recruiters List */}
       <div className="space-y-4">
-        <h3 className="text-sm font-bold text-white tracking-tight">Verified Talent Partners ({contacts.length})</h3>
+        <h3 className="text-sm font-bold text-adaptive text-white tracking-tight">Verified Talent Partners ({contacts.length})</h3>
 
         {loading ? (
           <div className="p-12 text-center text-slate-500 text-xs">
@@ -106,7 +106,7 @@ export const RecruiterOutreachPage: React.FC = () => {
             Loading recruiter directory...
           </div>
         ) : contacts.length === 0 ? (
-          <div className="p-12 text-center text-slate-500 text-xs rounded-xl border border-slate-800 bg-slate-900/30">
+          <div className="p-12 text-center text-slate-500 text-xs rounded-xl border border-slate-800 surface-panel bg-slate-900/30">
             No contacts saved yet. Type a company name above to discover verified talent acquisition partners.
           </div>
         ) : (
@@ -114,12 +114,12 @@ export const RecruiterOutreachPage: React.FC = () => {
             {contacts.map((contact) => (
               <div
                 key={contact._id}
-                className="p-5 rounded-2xl border border-slate-800 bg-slate-900/40 hover:border-slate-700 transition-all flex flex-col justify-between space-y-4"
+                className="p-5 rounded-2xl border border-slate-800 surface-panel bg-slate-900/40 hover:border-slate-700 transition-all flex flex-col justify-between space-y-4"
               >
                 <div>
                   <div className="flex items-start justify-between">
                     <div>
-                      <h4 className="text-sm font-bold text-white">{contact.name}</h4>
+                      <h4 className="text-sm font-bold text-adaptive text-white">{contact.name}</h4>
                       <p className="text-xs font-medium text-slate-400">{contact.role}</p>
                     </div>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold">
@@ -170,10 +170,10 @@ export const RecruiterOutreachPage: React.FC = () => {
       {/* Sent Outreach Log */}
       {messages.length > 0 && (
         <div className="space-y-4 pt-4">
-          <h3 className="text-sm font-bold text-white tracking-tight">Recent Outreach Messages</h3>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/40 overflow-hidden">
+          <h3 className="text-sm font-bold text-adaptive text-white tracking-tight">Recent Outreach Messages</h3>
+          <div className="rounded-xl border border-slate-800 surface-panel bg-slate-900/40 overflow-hidden">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900/80 text-slate-400 font-semibold border-b border-slate-800">
+              <thead className="surface-subpanel bg-slate-900/80 text-slate-400 font-semibold border-b border-slate-800">
                 <tr>
                   <th className="p-3.5">Recruiter</th>
                   <th className="p-3.5">Subject</th>

@@ -250,7 +250,7 @@ export const MyResumePage: React.FC = () => {
       {/* Header & Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-6">
         <div>
-          <h2 className="text-2xl font-black text-white tracking-tight flex items-center gap-2.5">
+          <h2 className="text-2xl font-black text-adaptive text-white tracking-tight flex items-center gap-2.5">
             <span>Verified Candidate Profile & Resume</span>
             {profile?.isVerified && (
               <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
@@ -271,7 +271,7 @@ export const MyResumePage: React.FC = () => {
                 initFormData(profile);
                 setIsEditing(true);
               }}
-              className="btn btn-sm btn-outline border-slate-700 hover:border-slate-500 text-slate-200 hover:bg-slate-800 rounded-lg gap-2 text-xs font-semibold"
+              className="btn btn-sm btn-outline border-slate-700 hover:border-slate-500 text-adaptive text-slate-200 hover:bg-slate-800 rounded-lg gap-2 text-xs font-semibold"
             >
               <Edit3 className="w-3.5 h-3.5 text-blue-400" />
               <span>Review & Edit Details</span>
@@ -307,7 +307,7 @@ export const MyResumePage: React.FC = () => {
 
       {/* Notification Alerts */}
       {uploadSuccess && (
-        <div className="p-4 rounded-xl bg-emerald-950/40 border border-emerald-800 text-emerald-300 text-xs flex items-center justify-between gap-2 shadow-sm animate-fade-in">
+        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center justify-between gap-2 shadow-sm animate-fade-in">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span className="font-medium">{uploadSuccess}</span>
@@ -319,7 +319,7 @@ export const MyResumePage: React.FC = () => {
       )}
 
       {saveSuccess && (
-        <div className="p-4 rounded-xl bg-blue-950/40 border border-blue-800 text-blue-300 text-xs flex items-center justify-between gap-2 shadow-sm">
+        <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-400 text-xs flex items-center justify-between gap-2 shadow-sm">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
             <span className="font-medium">{saveSuccess}</span>
@@ -332,13 +332,13 @@ export const MyResumePage: React.FC = () => {
 
       {/* Completeness Card */}
       {profile?.completeness && !isEditing && (
-        <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/40 space-y-4">
+        <div className="p-6 rounded-2xl border border-slate-800 surface-panel bg-slate-900/40 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Candidate Profile Completeness</span>
-              <h3 className="text-2xl font-black text-white mt-1">{profile.completeness.score}% Complete</h3>
+              <h3 className="text-2xl font-black text-adaptive text-white mt-1">{profile.completeness.score}% Complete</h3>
             </div>
-            <div className="w-48 bg-slate-800 h-3.5 rounded-full overflow-hidden p-0.5 border border-slate-700/50">
+            <div className="w-48 surface-subpanel bg-slate-800 h-3.5 rounded-full overflow-hidden p-0.5 border border-slate-700/50">
               <div
                 className="bg-gradient-to-r from-blue-500 via-indigo-400 to-emerald-400 h-full rounded-full transition-all duration-500"
                 style={{ width: `${profile.completeness.score}%` }}
@@ -347,7 +347,7 @@ export const MyResumePage: React.FC = () => {
           </div>
 
           {profile.completeness.suggestions?.length > 0 && (
-            <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 text-xs space-y-1.5">
+            <div className="p-3.5 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 text-xs space-y-1.5">
               <span className="font-bold text-amber-400 flex items-center gap-1.5">
                 <AlertCircle className="w-3.5 h-3.5" />
                 <span>AI Profile Improvement Suggestions:</span>
@@ -366,11 +366,11 @@ export const MyResumePage: React.FC = () => {
       {/* EDIT & REVIEW MODE FORM */}
       {/* ========================================================================= */}
       {isEditing && (
-        <div className="space-y-8 bg-slate-900/70 p-6 sm:p-8 rounded-2xl border border-blue-500/30 shadow-2xl animate-fade-in">
+        <div className="space-y-8 surface-panel bg-slate-900/70 p-6 sm:p-8 rounded-2xl border border-blue-500/30 shadow-2xl animate-fade-in">
           <div className="flex items-center justify-between border-b border-slate-800 pb-4">
             <div className="flex items-center gap-2">
               <Edit3 className="w-5 h-5 text-blue-400" />
-              <h3 className="text-lg font-bold text-white">Review & Edit Candidate Facts</h3>
+              <h3 className="text-lg font-bold text-adaptive text-white">Review & Edit Candidate Facts</h3>
             </div>
             <span className="text-xs text-slate-400">All fields below will be stored as truth for AI applications</span>
           </div>
@@ -389,7 +389,7 @@ export const MyResumePage: React.FC = () => {
                   value={formData.fullName}
                   onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                   placeholder="e.g. John Doe"
-                  className="input input-sm input-bordered w-full bg-slate-950 text-white rounded-lg border-slate-700"
+                  className="input input-sm input-bordered w-full surface-subpanel bg-slate-950 text-adaptive text-white rounded-lg border-slate-700"
                 />
               </div>
 
@@ -400,7 +400,7 @@ export const MyResumePage: React.FC = () => {
                   value={formData.headline}
                   onChange={(e) => setFormData({ ...formData, headline: e.target.value })}
                   placeholder="e.g. Senior Full Stack Engineer"
-                  className="input input-sm input-bordered w-full bg-slate-950 text-white rounded-lg border-slate-700"
+                  className="input input-sm input-bordered w-full surface-subpanel bg-slate-950 text-adaptive text-white rounded-lg border-slate-700"
                 />
               </div>
 
@@ -411,7 +411,7 @@ export const MyResumePage: React.FC = () => {
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   placeholder="e.g. user@example.com"
-                  className="input input-sm input-bordered w-full bg-slate-950 text-white rounded-lg border-slate-700"
+                  className="input input-sm input-bordered w-full surface-subpanel bg-slate-950 text-adaptive text-white rounded-lg border-slate-700"
                 />
               </div>
 
@@ -422,7 +422,7 @@ export const MyResumePage: React.FC = () => {
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                   placeholder="e.g. +91 9876543210"
-                  className="input input-sm input-bordered w-full bg-slate-950 text-white rounded-lg border-slate-700"
+                  className="input input-sm input-bordered w-full surface-subpanel bg-slate-950 text-adaptive text-white rounded-lg border-slate-700"
                 />
               </div>
 
@@ -433,7 +433,7 @@ export const MyResumePage: React.FC = () => {
                   value={formData.currentLocation}
                   onChange={(e) => setFormData({ ...formData, currentLocation: e.target.value })}
                   placeholder="e.g. 12th Main Road, Indiranagar, Bengaluru, Karnataka 560038"
-                  className="input input-sm input-bordered w-full bg-slate-950 text-white rounded-lg border-slate-700"
+                  className="input input-sm input-bordered w-full surface-subpanel bg-slate-950 text-adaptive text-white rounded-lg border-slate-700"
                 />
               </div>
 
@@ -444,7 +444,7 @@ export const MyResumePage: React.FC = () => {
                   value={formData.country}
                   onChange={(e) => setFormData({ ...formData, country: e.target.value })}
                   placeholder="e.g. India or United States"
-                  className="input input-sm input-bordered w-full bg-slate-950 text-white rounded-lg border-slate-700"
+                  className="input input-sm input-bordered w-full surface-subpanel bg-slate-950 text-adaptive text-white rounded-lg border-slate-700"
                 />
               </div>
 
@@ -457,7 +457,7 @@ export const MyResumePage: React.FC = () => {
                   step="0.5"
                   value={formData.yearsOfExperience}
                   onChange={(e) => setFormData({ ...formData, yearsOfExperience: e.target.value })}
-                  className="input input-sm input-bordered w-full bg-slate-950 text-white rounded-lg border-slate-700"
+                  className="input input-sm input-bordered w-full surface-subpanel bg-slate-950 text-adaptive text-white rounded-lg border-slate-700"
                 />
               </div>
             </div>
@@ -473,7 +473,7 @@ export const MyResumePage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleAddWorkHistory}
-                className="btn btn-xs btn-outline border-emerald-600 text-emerald-400 hover:bg-emerald-950 rounded-lg gap-1"
+                className="btn btn-xs btn-outline border-emerald-600 text-emerald-400 hover:bg-emerald-500/15 rounded-lg gap-1"
               >
                 <Plus className="w-3 h-3" />
                 <span>Add Position</span>
@@ -482,9 +482,9 @@ export const MyResumePage: React.FC = () => {
 
             <div className="space-y-4">
               {formData.workHistory.map((work: any, idx: number) => (
-                <div key={idx} className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
+                <div key={idx} className="p-4 rounded-xl surface-subpanel bg-slate-950/80 border border-slate-800 space-y-3">
                   <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-                    <span className="text-xs font-bold text-white">Experience #{idx + 1}</span>
+                    <span className="text-xs font-bold text-adaptive text-white">Experience #{idx + 1}</span>
                     <button
                       type="button"
                       onClick={() => handleRemoveWorkHistory(idx)}
@@ -503,7 +503,7 @@ export const MyResumePage: React.FC = () => {
                         value={work.role}
                         onChange={(e) => handleUpdateWorkHistory(idx, 'role', e.target.value)}
                         placeholder="e.g. Senior Backend Engineer"
-                        className="input input-sm input-bordered w-full bg-slate-900 text-white rounded-lg border-slate-700"
+                        className="input input-sm input-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700"
                       />
                     </div>
 
@@ -514,7 +514,7 @@ export const MyResumePage: React.FC = () => {
                         value={work.company}
                         onChange={(e) => handleUpdateWorkHistory(idx, 'company', e.target.value)}
                         placeholder="e.g. Acme Corp"
-                        className="input input-sm input-bordered w-full bg-slate-900 text-white rounded-lg border-slate-700"
+                        className="input input-sm input-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700"
                       />
                     </div>
 
@@ -525,7 +525,7 @@ export const MyResumePage: React.FC = () => {
                         value={work.location || ''}
                         onChange={(e) => handleUpdateWorkHistory(idx, 'location', e.target.value)}
                         placeholder="e.g. Bengaluru / Remote"
-                        className="input input-sm input-bordered w-full bg-slate-900 text-white rounded-lg border-slate-700"
+                        className="input input-sm input-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700"
                       />
                     </div>
 
@@ -537,7 +537,7 @@ export const MyResumePage: React.FC = () => {
                           value={work.startDate || ''}
                           onChange={(e) => handleUpdateWorkHistory(idx, 'startDate', e.target.value)}
                           placeholder="2021-06"
-                          className="input input-sm input-bordered w-full bg-slate-900 text-white rounded-lg border-slate-700"
+                          className="input input-sm input-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700"
                         />
                       </div>
                       <div>
@@ -547,7 +547,7 @@ export const MyResumePage: React.FC = () => {
                           value={work.endDate || ''}
                           onChange={(e) => handleUpdateWorkHistory(idx, 'endDate', e.target.value)}
                           placeholder="Present"
-                          className="input input-sm input-bordered w-full bg-slate-900 text-white rounded-lg border-slate-700"
+                          className="input input-sm input-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700"
                         />
                       </div>
                     </div>
@@ -560,7 +560,7 @@ export const MyResumePage: React.FC = () => {
                       onChange={(e) => handleUpdateWorkHistory(idx, 'description', e.target.value)}
                       rows={2}
                       placeholder="Describe primary responsibilities and impact..."
-                      className="textarea textarea-bordered w-full bg-slate-900 text-white text-xs rounded-lg border-slate-700"
+                      className="textarea textarea-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white text-xs rounded-lg border-slate-700"
                     ></textarea>
                   </div>
                 </div>
@@ -578,7 +578,7 @@ export const MyResumePage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleAddEducation}
-                className="btn btn-xs btn-outline border-amber-600 text-amber-400 hover:bg-amber-950 rounded-lg gap-1"
+                className="btn btn-xs btn-outline border-amber-600 text-amber-400 hover:bg-amber-500/15 rounded-lg gap-1"
               >
                 <Plus className="w-3 h-3" />
                 <span>Add Education</span>
@@ -587,9 +587,9 @@ export const MyResumePage: React.FC = () => {
 
             <div className="space-y-3">
               {formData.education.map((edu: any, idx: number) => (
-                <div key={idx} className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
+                <div key={idx} className="p-4 rounded-xl surface-subpanel bg-slate-950/80 border border-slate-800 space-y-3">
                   <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-                    <span className="text-xs font-bold text-white">Degree #{idx + 1}</span>
+                    <span className="text-xs font-bold text-adaptive text-white">Degree #{idx + 1}</span>
                     <button
                       type="button"
                       onClick={() => handleRemoveEducation(idx)}
@@ -608,7 +608,7 @@ export const MyResumePage: React.FC = () => {
                         value={edu.institution}
                         onChange={(e) => handleUpdateEducation(idx, 'institution', e.target.value)}
                         placeholder="e.g. University of California"
-                        className="input input-sm input-bordered w-full bg-slate-900 text-white rounded-lg border-slate-700"
+                        className="input input-sm input-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700"
                       />
                     </div>
                     <div>
@@ -618,7 +618,7 @@ export const MyResumePage: React.FC = () => {
                         value={edu.degree}
                         onChange={(e) => handleUpdateEducation(idx, 'degree', e.target.value)}
                         placeholder="e.g. B.Tech / Bachelor of Science"
-                        className="input input-sm input-bordered w-full bg-slate-900 text-white rounded-lg border-slate-700"
+                        className="input input-sm input-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700"
                       />
                     </div>
                     <div>
@@ -628,7 +628,7 @@ export const MyResumePage: React.FC = () => {
                         value={edu.fieldOfStudy}
                         onChange={(e) => handleUpdateEducation(idx, 'fieldOfStudy', e.target.value)}
                         placeholder="e.g. Computer Science"
-                        className="input input-sm input-bordered w-full bg-slate-900 text-white rounded-lg border-slate-700"
+                        className="input input-sm input-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700"
                       />
                     </div>
                     <div>
@@ -638,7 +638,7 @@ export const MyResumePage: React.FC = () => {
                         value={edu.endDate || ''}
                         onChange={(e) => handleUpdateEducation(idx, 'endDate', e.target.value)}
                         placeholder="e.g. 2023"
-                        className="input input-sm input-bordered w-full bg-slate-900 text-white rounded-lg border-slate-700"
+                        className="input input-sm input-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700"
                       />
                     </div>
                     <div>
@@ -648,7 +648,7 @@ export const MyResumePage: React.FC = () => {
                         value={edu.grade || ''}
                         onChange={(e) => handleUpdateEducation(idx, 'grade', e.target.value)}
                         placeholder="e.g. 8.5 CGPA"
-                        className="input input-sm input-bordered w-full bg-slate-900 text-white rounded-lg border-slate-700"
+                        className="input input-sm input-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700"
                       />
                     </div>
                   </div>
@@ -665,7 +665,7 @@ export const MyResumePage: React.FC = () => {
             </h4>
 
             {/* Add Skill Row */}
-            <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs">
+            <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl surface-subpanel bg-slate-950/80 border border-slate-800 text-xs">
               <input
                 type="text"
                 value={newSkillName}
@@ -677,12 +677,12 @@ export const MyResumePage: React.FC = () => {
                   }
                 }}
                 placeholder="Add skill (e.g. React, Node.js, Python, AWS)..."
-                className="input input-sm input-bordered bg-slate-900 text-white rounded-lg border-slate-700 flex-1 min-w-[180px]"
+                className="input input-sm input-bordered surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700 flex-1 min-w-[180px]"
               />
               <select
                 value={newSkillYears}
                 onChange={(e) => setNewSkillYears(e.target.value)}
-                className="select select-sm select-bordered bg-slate-900 text-white rounded-lg border-slate-700 text-xs"
+                className="select select-sm select-bordered surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700 text-xs"
               >
                 <option value="1">1 Year Exp</option>
                 <option value="2">2 Years Exp</option>
@@ -692,7 +692,7 @@ export const MyResumePage: React.FC = () => {
               <select
                 value={newSkillLevel}
                 onChange={(e: any) => setNewSkillLevel(e.target.value)}
-                className="select select-sm select-bordered bg-slate-900 text-white rounded-lg border-slate-700 text-xs"
+                className="select select-sm select-bordered surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700 text-xs"
               >
                 <option value="beginner">Beginner</option>
                 <option value="intermediate">Intermediate</option>
@@ -714,7 +714,7 @@ export const MyResumePage: React.FC = () => {
               {formData.skills.map((skill: any, idx: number) => (
                 <div
                   key={idx}
-                  className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 font-mono"
+                  className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg surface-subpanel bg-slate-950 border border-slate-700 text-adaptive text-slate-200 font-mono"
                 >
                   <span>{skill.name}</span>
                   {skill.yearsOfExperience && (
@@ -762,7 +762,7 @@ export const MyResumePage: React.FC = () => {
           {loading ? (
             <div className="p-12 text-center text-slate-500 text-xs">Loading candidate profile...</div>
           ) : !profile ? (
-            <div className="p-12 text-center text-slate-400 text-xs rounded-2xl border border-slate-800 bg-slate-900/30 space-y-3">
+            <div className="p-12 text-center text-slate-400 text-xs rounded-2xl border border-slate-800 surface-panel bg-slate-900/30 space-y-3">
               <FileText className="w-8 h-8 text-slate-600 mx-auto" />
               <p className="font-semibold text-slate-300">No candidate profile or resume uploaded yet.</p>
               <p className="text-slate-500 max-w-md mx-auto">
@@ -782,7 +782,7 @@ export const MyResumePage: React.FC = () => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
               {/* Left Column: Personal info & Skills */}
               <div className="space-y-6">
-                <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/40 space-y-4 relative group">
+                <div className="p-6 rounded-2xl border border-slate-800 surface-panel bg-slate-900/40 space-y-4 relative group">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Candidate Details</h3>
                     <button
@@ -800,7 +800,7 @@ export const MyResumePage: React.FC = () => {
                   <div className="space-y-3 text-xs">
                     <div>
                       <span className="text-slate-500 block text-[11px]">Full Name</span>
-                      <p className="font-bold text-white text-base">{profile.fullName}</p>
+                      <p className="font-bold text-adaptive text-white text-base">{profile.fullName}</p>
                     </div>
 
                     <div>
@@ -842,7 +842,7 @@ export const MyResumePage: React.FC = () => {
                 </div>
 
                 {/* Skills */}
-                <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/40 space-y-3 relative group">
+                <div className="p-6 rounded-2xl border border-slate-800 surface-panel bg-slate-900/40 space-y-3 relative group">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                       <Code className="w-3.5 h-3.5 text-blue-400" />
@@ -863,7 +863,7 @@ export const MyResumePage: React.FC = () => {
                     {profile.skills?.map((skill: any, idx: number) => (
                       <span
                         key={idx}
-                        className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 font-mono shadow-sm"
+                        className="text-[11px] px-2.5 py-1 rounded-lg surface-subpanel bg-slate-950 border border-slate-800 text-adaptive text-slate-200 font-mono shadow-sm"
                       >
                         {skill.name}
                         {skill.yearsOfExperience ? ` (${skill.yearsOfExperience}y)` : ''}
@@ -876,7 +876,7 @@ export const MyResumePage: React.FC = () => {
               {/* Right Column: Work Experience & Education & Projects */}
               <div className="lg:col-span-2 space-y-6">
                 {/* Work History */}
-                <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/40 space-y-4 relative group">
+                <div className="p-6 rounded-2xl border border-slate-800 surface-panel bg-slate-900/40 space-y-4 relative group">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                       <Briefcase className="w-3.5 h-3.5 text-emerald-400" />
@@ -896,9 +896,9 @@ export const MyResumePage: React.FC = () => {
 
                   <div className="space-y-4">
                     {profile.workHistory?.map((exp: any, idx: number) => (
-                      <div key={idx} className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-2">
+                      <div key={idx} className="p-4 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 space-y-2">
                         <div className="flex items-center justify-between">
-                          <h4 className="font-bold text-sm text-white">{exp.role}</h4>
+                          <h4 className="font-bold text-sm text-adaptive text-white">{exp.role}</h4>
                           <span className="text-[11px] font-mono text-slate-400">
                             {exp.startDate} - {exp.current ? 'Present' : exp.endDate}
                           </span>
@@ -924,7 +924,7 @@ export const MyResumePage: React.FC = () => {
                 </div>
 
                 {/* Education */}
-                <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/40 space-y-4 relative group">
+                <div className="p-6 rounded-2xl border border-slate-800 surface-panel bg-slate-900/40 space-y-4 relative group">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                       <GraduationCap className="w-3.5 h-3.5 text-amber-400" />
@@ -944,9 +944,9 @@ export const MyResumePage: React.FC = () => {
 
                   <div className="space-y-3">
                     {profile.education?.map((edu: any, idx: number) => (
-                      <div key={idx} className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-1">
+                      <div key={idx} className="p-4 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 space-y-1">
                         <div className="flex items-center justify-between">
-                          <h4 className="font-bold text-xs text-white">{edu.institution}</h4>
+                          <h4 className="font-bold text-xs text-adaptive text-white">{edu.institution}</h4>
                           <span className="text-[11px] font-mono text-slate-400">
                             {edu.startDate ? `${edu.startDate} - ` : ''}{edu.endDate || 'Completed'}
                           </span>
@@ -962,7 +962,7 @@ export const MyResumePage: React.FC = () => {
 
                 {/* Projects */}
                 {profile.projects?.length > 0 && (
-                  <div className="p-6 rounded-2xl border border-slate-800 bg-slate-900/40 space-y-4 relative group">
+                  <div className="p-6 rounded-2xl border border-slate-800 surface-panel bg-slate-900/40 space-y-4 relative group">
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                         <Sparkles className="w-3.5 h-3.5 text-purple-400" />
@@ -981,12 +981,12 @@ export const MyResumePage: React.FC = () => {
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {profile.projects?.map((proj: any, idx: number) => (
-                        <div key={idx} className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-2">
-                          <h4 className="font-bold text-xs text-white">{proj.name}</h4>
+                        <div key={idx} className="p-4 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 space-y-2">
+                          <h4 className="font-bold text-xs text-adaptive text-white">{proj.name}</h4>
                           <p className="text-[11px] text-slate-400 line-clamp-3">{proj.description}</p>
                           <div className="flex flex-wrap gap-1 pt-1">
                             {proj.technologiesUsed?.slice(0, 4).map((tech: string, i: number) => (
-                              <span key={i} className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
+                              <span key={i} className="text-[9px] px-1.5 py-0.5 rounded surface-subpanel bg-slate-800 text-adaptive text-slate-300 font-mono">
                                 {tech}
                               </span>
                             ))}

@@ -38,14 +38,14 @@ export const ActivityFeed: React.FC<{ items: ActivityItem[] }> = ({ items }) => 
       {items.map((item) => (
         <div
           key={item._id}
-          className="p-3 rounded-lg bg-slate-900/50 border border-slate-800/80 flex items-start gap-3 hover:border-slate-700 transition-colors"
+          className="p-3 rounded-lg surface-subpanel bg-slate-900/50 border border-slate-800/80 flex items-start gap-3 hover:border-slate-700 transition-colors"
         >
           <div className="p-1.5 rounded-md bg-slate-800 shrink-0 mt-0.5">
             {getIcon(item.type)}
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-xs font-semibold text-slate-200 truncate">{item.title}</h4>
+              <h4 className="text-xs font-semibold text-adaptive text-slate-200 truncate">{item.title}</h4>
               <span className="text-[10px] text-slate-500 shrink-0">
                 {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </span>

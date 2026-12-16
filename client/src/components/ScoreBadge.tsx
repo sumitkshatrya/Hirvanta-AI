@@ -4,13 +4,13 @@ export const ScoreBadge: React.FC<{ score: number; size?: 'sm' | 'md' | 'lg' }> 
   score,
   size = 'md',
 }) => {
-  let badgeColor = 'bg-rose-500/10 text-rose-400 border-rose-500/30';
+  let badgeColor = 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30';
   if (score >= 85) {
-    badgeColor = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 shadow-sm shadow-emerald-500/10';
+    badgeColor = 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 shadow-sm shadow-emerald-500/10';
   } else if (score >= 75) {
-    badgeColor = 'bg-blue-500/10 text-blue-400 border-blue-500/30';
+    badgeColor = 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30';
   } else if (score >= 60) {
-    badgeColor = 'bg-amber-500/10 text-amber-400 border-amber-500/30';
+    badgeColor = 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30';
   }
 
   const sizeClasses = {
