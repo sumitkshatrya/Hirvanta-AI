@@ -145,14 +145,38 @@ export class ApplicationsController {
           : { $in: requestedStatuses as ApplicationStatus[] };
     }
 
-    const rawApplications = await Application.find(filter)
-      .populate('jobId')
-      .populate('tailoredResumeId')
-      .sort({ updatedAt: -1 });
+    const parsedPage = req.query.page ? parseInt(String(req.query.page), 10) : 1;
+    const parsedLimit = req.query.limit ? parseInt(String(req.query.limit), 10) : 40;
+    const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+    const limit = Number.isFinite(parsedLimit) ? Math.min(100, Math.max(1, parsedLimit)) : 40;
+
+    const [total, rawApplications] = await Promise.all([
+      Application.countDocuments(filter),
+      Application.find(filter)
+        .select('-tailoredResumeContent -executionLogs -coverLetter -answers')
+        .populate(
+          'jobId',
+          'title company location workplaceType source applicationUrl companyWebsite companyLinkedinUrl employerVerified listingStatus lastVerifiedAt verificationHttpStatus'
+        )
+        .populate('tailoredResumeId', 'tailoredHeadline atsScore')
+        .sort({ updatedAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+    ]);
 
     const applications = await enrichApplicationDocuments(rawApplications, req.userId);
 
-    res.json({ success: true, applications });
+    res.json({
+      success: true,
+      applications,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    });
   }
 
   public static async getApplicationById(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -165,8 +189,8 @@ export class ApplicationsController {
       _id: req.params.id,
       userId: req.userId,
     })
-      .populate('jobId')
-      .populate('tailoredResumeId');
+      .populate('jobId', '-rawData -embedding')
+      .populate('tailoredResumeId', 'tailoredHeadline atsScore formattedMarkdownContent');
 
     if (!rawApplication) {
       res.status(404).json({ success: false, message: 'Application not found' });

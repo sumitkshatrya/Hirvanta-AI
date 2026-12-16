@@ -34,10 +34,41 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
   onUpdated,
 }) => {
   const navigate = useNavigate();
+  const [fullApplication, setFullApplication] = useState<any>(application);
+  const [loadingFull, setLoadingFull] = useState(false);
   const [handoffConfirmationId, setHandoffConfirmationId] = useState('');
   const [handoffNotes, setHandoffNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFullApplication(application);
+    if (!application?._id) return;
+    const needsDetailHydration =
+      application.coverLetter === undefined ||
+      application.answers === undefined ||
+      application.executionLogs === undefined;
+    if (!needsDetailHydration) return;
+
+    let cancelled = false;
+    setLoadingFull(true);
+    api
+      .get(`/applications/${application._id}`)
+      .then((res) => {
+        if (!cancelled && res.data?.application) {
+          setFullApplication(res.data.application);
+        }
+      })
+      .catch(() => {
+        // Keep lightweight application details already loaded
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingFull(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [application]);
 
   useEffect(() => {
     if (!application) return;
@@ -48,14 +79,15 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [application, onClose]);
 
-  if (!application) return null;
+  if (!application || !fullApplication) return null;
 
-  const job = typeof application.jobId === 'object' ? application.jobId : null;
+  const activeApp = fullApplication;
+  const job = typeof activeApp.jobId === 'object' ? activeApp.jobId : null;
   const jobPostUrl = getJobPostUrl(job);
   const companyDirectUrl = getCompanyDirectUrl(job);
-  const offerDetails = application.offerDetails;
-  const rejectionDetails = application.rejectionDetails;
-  const interviewDetails = application.interviewDetails;
+  const offerDetails = activeApp.offerDetails;
+  const rejectionDetails = activeApp.rejectionDetails;
+  const interviewDetails = activeApp.interviewDetails;
 
   const handleCompleteHandoff = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,12 +95,13 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
     setIsSubmitting(true);
     setError(null);
     try {
-      const res = await api.post(`/applications/${application._id}/complete-handoff`, {
+      const res = await api.post(`/applications/${activeApp._id}/complete-handoff`, {
         confirmationId: handoffConfirmationId.trim(),
         notes: handoffNotes.trim() || undefined,
       });
       setHandoffConfirmationId('');
       setHandoffNotes('');
+      setFullApplication(res.data.application);
       if (onUpdated) onUpdated(res.data.application);
     } catch (err: any) {
       setError(err.response?.data?.message || err.message);
@@ -91,7 +124,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusPill status={application.status} />
+              <StatusPill status={activeApp.status} />
               {job?.source && (
                 <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
                   {formatJobSourceLabel(job.source)}
@@ -183,7 +216,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
         )}
 
         {/* Offer Received Details */}
-        {application.status === 'offer' && (
+        {activeApp.status === 'offer' && (
           <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-2.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-emerald-300 flex items-center gap-1.5 text-sm">
@@ -220,7 +253,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
         )}
 
         {/* Rejection Details */}
-        {application.status === 'rejected' && (
+        {activeApp.status === 'rejected' && (
           <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-2.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-rose-300 flex items-center gap-1.5 text-sm">
@@ -254,7 +287,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
         )}
 
         {/* Interview Schedule Details */}
-        {(application.status === 'interview' || interviewDetails?.interviewDates?.length > 0 || interviewDetails?.meetingLink) && (
+        {(activeApp.status === 'interview' || interviewDetails?.interviewDates?.length > 0 || interviewDetails?.meetingLink) && (
           <div className="p-4 rounded-xl bg-violet-500/10 border border-violet-500/30 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-violet-300 flex items-center gap-1.5 text-sm">
@@ -299,29 +332,29 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
         )}
 
         {/* Verified Submission Receipt */}
-        {application.submissionResult?.confirmationId && (
+        {activeApp.submissionResult?.confirmationId && (
           <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs space-y-1">
             <span className="font-semibold text-emerald-400 flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4" />
               Verified Submission Receipt
             </span>
             <p className="text-slate-200 font-mono text-[11px]">
-              Confirmation ID: {application.submissionResult.confirmationId}
+              Confirmation ID: {activeApp.submissionResult.confirmationId}
             </p>
             <p className="text-slate-400 text-[11px]">
-              Method: {application.submissionMethod} •{' '}
-              {application.submissionResult.submittedAt
-                ? new Date(application.submissionResult.submittedAt).toLocaleString()
+              Method: {activeApp.submissionMethod} •{' '}
+              {activeApp.submissionResult.submittedAt
+                ? new Date(activeApp.submissionResult.submittedAt).toLocaleString()
                 : 'Recorded'}
             </p>
-            {application.submissionResult.details && (
-              <p className="text-slate-400 text-[11px]">{application.submissionResult.details}</p>
+            {activeApp.submissionResult.details && (
+              <p className="text-slate-400 text-[11px]">{activeApp.submissionResult.details}</p>
             )}
           </div>
         )}
 
         {/* Manual Handoff Completion Workflow */}
-        {(application.status === 'manual_handoff' || application.status === 'failed') && (
+        {(activeApp.status === 'manual_handoff' || activeApp.status === 'failed') && (
           <form
             onSubmit={handleCompleteHandoff}
             className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-3 text-xs"
@@ -331,7 +364,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
               <div>
                 <p className="font-semibold">Manual Handoff Required</p>
                 <p className="text-amber-200/80 text-[11px] mt-0.5">
-                  {application.handoffReason || application.failureReason || 'Protected portal requires manual verification.'}
+                  {activeApp.handoffReason || activeApp.failureReason || 'Protected portal requires manual verification.'}
                 </p>
               </div>
             </div>
@@ -363,12 +396,16 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
           </form>
         )}
 
+        {loadingFull && (
+          <p className="text-[11px] text-slate-400 font-mono">Loading full logs, answers, and cover letter...</p>
+        )}
+
         {/* Status Timeline */}
-        {application.timeline?.length > 0 && (
+        {activeApp.timeline?.length > 0 && (
           <div className="space-y-2">
             <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Application Timeline</h4>
             <div className="space-y-1.5 max-h-40 overflow-y-auto">
-              {[...application.timeline].reverse().map((entry: any, idx: number) => (
+              {[...activeApp.timeline].reverse().map((entry: any, idx: number) => (
                 <div
                   key={idx}
                   className="p-2.5 rounded-lg surface-subpanel bg-slate-950/60 border border-slate-800/80 text-xs flex items-start justify-between gap-3"
@@ -389,11 +426,11 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
         )}
 
         {/* Execution Logs */}
-        {application.executionLogs?.length > 0 && (
+        {activeApp.executionLogs?.length > 0 && (
           <div className="space-y-2">
             <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Execution Logs</h4>
             <div className="p-3 rounded-xl surface-subpanel bg-slate-950 border border-slate-800/80 font-mono text-[11px] space-y-1 max-h-36 overflow-y-auto">
-              {application.executionLogs.map((log: any, idx: number) => (
+              {activeApp.executionLogs.map((log: any, idx: number) => (
                 <div key={idx} className="text-slate-300">
                   <span className="text-slate-500">[{log.step}]</span> {log.message}
                 </div>
@@ -403,13 +440,13 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
         )}
 
         {/* Screening Answers */}
-        {application.answers?.length > 0 && (
+        {activeApp.answers?.length > 0 && (
           <div className="space-y-2">
             <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
               Verified Screening Answers
             </h4>
             <div className="space-y-2">
-              {application.answers.map((ans: any, i: number) => (
+              {activeApp.answers.map((ans: any, i: number) => (
                 <div key={i} className="p-3 rounded-lg surface-subpanel bg-slate-950/60 border border-slate-800/80 text-xs">
                   <p className="font-semibold text-adaptive text-slate-300">{ans.question}</p>
                   <p className="text-slate-400 text-[11px] mt-0.5">{ans.answer}</p>
@@ -420,11 +457,11 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
         )}
 
         {/* Cover Letter */}
-        {application.coverLetter && (
+        {activeApp.coverLetter && (
           <div className="space-y-2">
             <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Cover Letter</h4>
             <div className="p-4 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 text-xs text-slate-300 whitespace-pre-wrap leading-relaxed max-h-44 overflow-y-auto">
-              {application.coverLetter}
+              {activeApp.coverLetter}
             </div>
           </div>
         )}

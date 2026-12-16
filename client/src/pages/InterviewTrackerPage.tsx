@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarCheck, Video, Clock, ExternalLink, Mail, Globe, ArrowRight } from 'lucide-react';
+import { CalendarCheck, Video, Clock, ExternalLink, Mail, Globe, ArrowRight, AlertTriangle } from 'lucide-react';
 import { api } from '../lib/api';
 import { sanitizeHttpUrl } from '../lib/url';
 import { getCompanyDirectUrl, getJobPostUrl } from '../lib/companyLinks';
@@ -9,15 +9,18 @@ import { ApplicationDetailModal } from '../components/ApplicationDetailModal';
 export const InterviewTrackerPage: React.FC = () => {
   const [interviews, setInterviews] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [selectedInterview, setSelectedInterview] = useState<any>(null);
 
   const fetchInterviews = async () => {
     setLoading(true);
+    setError(null);
     try {
-      const res = await api.get('/applications', { params: { status: 'interview' } });
+      const res = await api.get('/applications', { params: { status: 'interview', limit: 100 } });
       setInterviews(res.data.applications || []);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setError(err?.response?.data?.message || err?.message || 'Failed to load interviews.');
     } finally {
       setLoading(false);
     }
@@ -37,6 +40,22 @@ export const InterviewTrackerPage: React.FC = () => {
           Interviews detected from synced recruiter emails or updated in your application pipeline.
         </p>
       </div>
+
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchInterviews}
+            className="h-7 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="p-12 text-center text-slate-500 text-xs">Loading interview schedules...</div>

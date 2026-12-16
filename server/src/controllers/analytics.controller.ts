@@ -202,9 +202,14 @@ export class AnalyticsController {
       .limit(20);
 
     const rawRecentApps = await Application.find({ userId: req.userId })
-      .populate('jobId')
+      .select('-tailoredResumeContent -executionLogs -coverLetter -answers')
+      .populate(
+        'jobId',
+        'title company location workplaceType source applicationUrl companyWebsite companyLinkedinUrl employerVerified listingStatus lastVerifiedAt verificationHttpStatus'
+      )
       .sort({ updatedAt: -1 })
-      .limit(10);
+      .limit(10)
+      .lean();
 
     const recentApps = await enrichApplicationDocuments(rawRecentApps, req.userId);
 

@@ -22,6 +22,7 @@ import { AIAgentsPage } from '../src/pages/AIAgentsPage';
 import { Sidebar } from '../src/components/Sidebar';
 import { OffersPage } from '../src/pages/OffersPage';
 import { RejectionsPage } from '../src/pages/RejectionsPage';
+import { ApplicationsPage } from '../src/pages/ApplicationsPage';
 import { ApplicationDetailModal } from '../src/components/ApplicationDetailModal';
 
 describe('Frontend Stores, Components & UI Screens', () => {
@@ -225,6 +226,7 @@ describe('Frontend Stores, Components & UI Screens', () => {
     const pagesHtml = renderToString(
       <QueryClientProvider client={qc}>
         <MemoryRouter>
+          <ApplicationsPage />
           <OffersPage />
           <RejectionsPage />
           <ApplicationDetailModal
@@ -255,6 +257,7 @@ describe('Frontend Stores, Components & UI Screens', () => {
       </QueryClientProvider>
     );
     const normalizedHtml = pagesHtml.replace(/<!-- -->/g, '');
+    expect(normalizedHtml).toContain('Application Tracker');
     expect(normalizedHtml).toContain('Offers Received');
     expect(normalizedHtml).toContain('Rejections &amp; Employer Updates');
     expect(normalizedHtml).toContain('Open Original Job Post');
