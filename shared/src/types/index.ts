@@ -425,3 +425,51 @@ export interface IDashboardMetrics {
   offersReceived: number;
   applicationSuccessRate: number;
 }
+
+export interface IStartupVacancy {
+  _id: string;
+  title: string;
+  location: string;
+  country: string;
+  workplaceType: WorkplaceType;
+  employmentType: EmploymentType;
+  experienceLevel: ExperienceLevel;
+  salaryMin?: number;
+  salaryMax?: number;
+  salaryCurrency?: string;
+  salaryLpaMin?: number;
+  salaryLpaMax?: number;
+  skillsRequired: string[];
+  applicationUrl: string;
+  applicationMethod: string;
+  source: JobSource;
+  postingDate?: string;
+  discoveredAt: string;
+  employerVerified?: boolean;
+  isFresherFriendly?: boolean;
+}
+
+export interface IStartupProfile {
+  slug: string;
+  name: string;
+  tagline?: string;
+  website?: string;
+  linkedinUrl?: string;
+  careerPageUrl?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  foundedYear?: number;
+  fundingStage?: string;
+  batch?: string;
+  isStartup: boolean;
+  isRecentlyFounded: boolean;
+  isIndiaHiring: boolean;
+  headquarters?: string;
+  locations: string[];
+  sources: string[];
+  contactSources: string[];
+  contactEnrichedAt?: string;
+  latestJobDiscoveredAt?: string;
+  activeJobCount: number;
+  vacancies: IStartupVacancy[];
+}

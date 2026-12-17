@@ -34,7 +34,9 @@ export async function attachCompanyCareerUrlsToJobs<T extends Record<string, any
 
     if (orFilters.length > 0) {
       const companies = await Company.find({ $or: orFilters })
-        .select('name slug website careerPageUrl atsProvider atsBoardSlug verificationStatus')
+        .select(
+          'name slug website linkedinUrl careerPageUrl contactEmail contactPhone foundedYear fundingStage batch isStartup isRecentlyFounded atsProvider atsBoardSlug verificationStatus'
+        )
         .lean()
         .catch(() => []);
 
@@ -54,6 +56,14 @@ export async function attachCompanyCareerUrlsToJobs<T extends Record<string, any
     return {
       ...job,
       companyWebsite: job.companyWebsite || matchedCompany?.website,
+      companyLinkedinUrl: job.companyLinkedinUrl || matchedCompany?.linkedinUrl,
+      contactEmail: job.contactEmail || matchedCompany?.contactEmail,
+      contactPhone: job.contactPhone || job.companyPhone || matchedCompany?.contactPhone,
+      companyFoundedYear: matchedCompany?.foundedYear,
+      companyFundingStage: matchedCompany?.fundingStage,
+      companyBatch: matchedCompany?.batch,
+      isStartupCompany: matchedCompany?.isStartup ?? false,
+      isRecentlyFoundedCompany: matchedCompany?.isRecentlyFounded ?? false,
       companyCareerPageUrl,
     };
   });

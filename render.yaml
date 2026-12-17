@@ -5,13 +5,15 @@ services:
     plan: free
     region: oregon
     branch: main
-    buildCommand: npm install --include=dev && npm run build
+    buildCommand: npm install --include=dev && PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers npx playwright install chromium && npm run build
     startCommand: npm start
     healthCheckPath: /health
     autoDeploy: true
     envVars:
       - key: NODE_ENV
         value: production
+      - key: PLAYWRIGHT_BROWSERS_PATH
+        value: /opt/render/project/src/.playwright-browsers
       - key: NODE_VERSION
         value: "22"
       - key: AI_PROVIDER

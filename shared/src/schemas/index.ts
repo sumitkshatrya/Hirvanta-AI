@@ -275,3 +275,24 @@ export const AtsAnalyzeRequestSchema = z.object({
   jobDescription: z.string().min(20).optional(),
   requiredSkills: z.array(z.string()).optional(),
 });
+
+export const StartupQuerySchema = z.object({
+  query: z.string().optional(),
+  recentlyFoundedOnly: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === 'true' || v === '1'),
+  hasContactOnly: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === 'true' || v === '1'),
+  indiaFirst: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === 'true' || v === '1'),
+  workplaceType: z.enum(['remote', 'hybrid', 'onsite', 'any']).optional(),
+  stage: z.string().optional(),
+  sortBy: z.enum(['newest_jobs', 'recently_founded', 'most_openings']).default('newest_jobs'),
+  page: z.coerce.number().min(1).default(1),
+  limit: z.coerce.number().min(1).max(60).default(18),
+});

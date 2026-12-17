@@ -1,5 +1,8 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
+import { execFile, execFileSync } from 'child_process';
+import { promisify } from 'util';
 import axios from 'axios';
 import mongoose from 'mongoose';
 import { chromium, Browser, Page } from 'playwright';
@@ -63,52 +66,211 @@ function logEntry(
   return { timestamp: new Date().toISOString(), level, step, message };
 }
 
+const execFileAsync = promisify(execFile);
+let pendingChromiumInstall: Promise<boolean> | null = null;
+
+function findBinaryInDir(rootDir: string, targets: string[], maxDepth = 3): string | undefined {
+  if (!fs.existsSync(rootDir)) return undefined;
+  const walk = (dir: string, depth: number): string | undefined => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return undefined;
+    }
+    for (const entry of entries) {
+      if (entry.isFile() && targets.includes(entry.name)) {
+        return path.join(dir, entry.name);
+      }
+    }
+    if (depth >= maxDepth) return undefined;
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        const found = walk(path.join(dir, entry.name), depth + 1);
+        if (found) return found;
+      }
+    }
+    return undefined;
+  };
+  return walk(rootDir, 0);
+}
+
+function getCandidateBrowserExecutables(): string[] {
+  const candidates: string[] = [];
+  const pushIfValid = (p?: string | null) => {
+    if (p && p.trim() && fs.existsSync(p.trim()) && !candidates.includes(p.trim())) {
+      candidates.push(p.trim());
+    }
+  };
+
+  // 1. Explicit configuration & container environment overrides
+  pushIfValid(config.playwright.executablePath);
+  pushIfValid(process.env.CHROME_BIN);
+  pushIfValid(process.env.CHROMIUM_PATH);
+  pushIfValid(process.env.PUPPETEER_EXECUTABLE_PATH);
+  pushIfValid(process.env.GOOGLE_CHROME_SHIM);
+
+  // 2. Playwright bundled chromium default location
+  try {
+    pushIfValid(chromium.executablePath());
+  } catch {
+    // Ignore when no bundled binary exists yet
+  }
+
+  // 3. Common OS installation locations
+  if (process.platform === 'win32') {
+    const pf = process.env.ProgramFiles || 'C:\\Program Files';
+    const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+    const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    [
+      path.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      path.join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      path.join(localApp, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      path.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(pf, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+      path.join(localApp, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+      path.join(localApp, 'Chromium', 'Application', 'chrome.exe'),
+    ].forEach(pushIfValid);
+  } else if (process.platform === 'darwin') {
+    [
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      '/Applications/Chromium.app/Contents/MacOS/Chromium',
+      '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+    ].forEach(pushIfValid);
+  } else {
+    [
+      '/usr/bin/chromium',
+      '/usr/bin/chromium-browser',
+      '/usr/bin/google-chrome',
+      '/usr/bin/google-chrome-stable',
+      '/usr/local/bin/chromium',
+      '/snap/bin/chromium',
+      '/opt/google/chrome/chrome',
+    ].forEach(pushIfValid);
+  }
+
+  // 4. Playwright cache directories (including Render local workspace cache)
+  const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const cacheDirs = [
+    process.env.PLAYWRIGHT_BROWSERS_PATH,
+    path.resolve(process.cwd(), '.playwright-browsers'),
+    path.resolve(__dirname, '../../../.playwright-browsers'),
+    process.platform === 'win32'
+      ? path.join(localApp, 'ms-playwright')
+      : path.join(os.homedir(), '.cache', 'ms-playwright'),
+    '/ms-playwright',
+  ].filter((d): d is string => Boolean(d && d !== '0'));
+
+  const binaryNames =
+    process.platform === 'win32'
+      ? ['chrome.exe', 'chrome-headless-shell.exe']
+      : ['chrome', 'chrome-headless-shell', 'headless_shell'];
+  for (const cacheDir of cacheDirs) {
+    pushIfValid(findBinaryInDir(cacheDir, binaryNames, 3));
+  }
+
+  // 5. PATH binary discovery
+  const lookupCmd = process.platform === 'win32' ? 'where.exe' : 'which';
+  const lookupBins =
+    process.platform === 'win32'
+      ? ['chrome.exe', 'msedge.exe']
+      : ['google-chrome', 'chromium', 'chromium-browser', 'msedge'];
+  for (const bin of lookupBins) {
+    try {
+      const out = execFileSync(lookupCmd, [bin], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] });
+      const firstLine = out.split(/\r?\n/).find((l) => Boolean(l.trim()));
+      pushIfValid(firstLine);
+    } catch {
+      // Binary not on PATH
+    }
+  }
+
+  return candidates;
+}
+
+async function ensurePlaywrightChromiumInstalled(): Promise<boolean> {
+  if (process.env.PLAYWRIGHT_AUTO_INSTALL === 'false' || process.env.NODE_ENV === 'test') {
+    return false;
+  }
+  if (!pendingChromiumInstall) {
+    pendingChromiumInstall = (async () => {
+      try {
+        const cliPath = path.join(path.dirname(require.resolve('playwright/package.json')), 'cli.js');
+        logger.info('Attempting one-time automatic Playwright Chromium browser installation...');
+        await execFileAsync(process.execPath, [cliPath, 'install', 'chromium'], {
+          timeout: 120000,
+          env: process.env,
+        });
+        return true;
+      } catch (err: any) {
+        logger.warn(`Automatic Playwright Chromium install failed: ${err?.message || err}`);
+        return false;
+      } finally {
+        pendingChromiumInstall = null;
+      }
+    })();
+  }
+  return pendingChromiumInstall;
+}
+
 /**
- * Launches Playwright Chromium using configured path, system Chrome/Edge, or bundled Chromium.
+ * Launches Playwright Chromium using configured path, bundled Chromium, OS Chrome/Edge/Chromium, or auto-install fallback.
  */
 export async function launchAutomationBrowser(): Promise<Browser> {
   const launchArgs = [
     '--no-sandbox',
     '--disable-setuid-sandbox',
     '--disable-dev-shm-usage',
+    '--disable-gpu',
   ];
 
-  if (config.playwright.executablePath && fs.existsSync(config.playwright.executablePath)) {
-    return chromium.launch({
-      headless: config.playwright.headless,
-      executablePath: config.playwright.executablePath,
-      args: launchArgs,
-    });
-  }
+  const attempts: string[] = [];
 
-  // Check if Playwright's default bundled chromium exists
-  try {
-    const defaultExec = chromium.executablePath();
-    if (defaultExec && fs.existsSync(defaultExec)) {
-      return chromium.launch({
+  for (const executablePath of getCandidateBrowserExecutables()) {
+    try {
+      return await chromium.launch({
         headless: config.playwright.headless,
+        executablePath,
         args: launchArgs,
       });
+    } catch (err: any) {
+      attempts.push(`${executablePath}: ${err?.message || 'launch failed'}`);
     }
-  } catch {
-    // Fall through to system browser channels
   }
 
-  // Fallback to installed Chrome or Edge channel on host OS
-  for (const channel of ['chrome', 'msedge'] as const) {
+  // Fallback to Playwright named channels on host OS
+  for (const channel of ['chrome', 'msedge', 'chromium'] as const) {
     try {
       return await chromium.launch({
         headless: config.playwright.headless,
         channel,
         args: launchArgs,
       });
-    } catch {
-      // Try next channel
+    } catch (err: any) {
+      attempts.push(`channel:${channel}: ${err?.message || 'unavailable'}`);
+    }
+  }
+
+  // One-time auto-install fallback when no browser binary exists yet
+  const installed = await ensurePlaywrightChromiumInstalled();
+  if (installed) {
+    for (const executablePath of getCandidateBrowserExecutables()) {
+      try {
+        return await chromium.launch({
+          headless: config.playwright.headless,
+          executablePath,
+          args: launchArgs,
+        });
+      } catch (err: any) {
+        attempts.push(`${executablePath} (post-install): ${err?.message || 'launch failed'}`);
+      }
     }
   }
 
   throw new Error(
-    'No Chromium/Chrome/Edge browser executable found for Playwright. Run `npx playwright install chromium` or set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH.'
+    `No Chromium/Chrome/Edge browser executable found for Playwright. Run \`npx playwright install chromium\` or set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH.${attempts.length > 0 ? ` (${attempts.slice(0, 3).join(' | ')})` : ''}`
   );
 }
 

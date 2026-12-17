@@ -13,6 +13,9 @@ import {
   Globe,
   ShieldCheck,
   Clock,
+  Mail,
+  Phone,
+  Linkedin,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { sanitizeHttpUrl } from '../lib/url';
@@ -243,8 +246,78 @@ export const JobDetailsPage: React.FC = () => {
                 <span>Company Career Page</span>
               </a>
             )}
+            {(sanitizeHttpUrl(job.companyLinkedinUrl) || sanitizeHttpUrl(company?.linkedinUrl)) && (
+              <a
+                href={sanitizeHttpUrl(job.companyLinkedinUrl) || sanitizeHttpUrl(company?.linkedinUrl)}
+                target="_blank"
+                rel="noreferrer"
+                className="h-9 px-3.5 rounded-lg border border-sky-500/30 bg-sky-500/10 text-xs font-semibold text-sky-300 hover:bg-sky-500/20 inline-flex items-center gap-1.5"
+              >
+                <Linkedin className="w-3.5 h-3.5" />
+                <span>LinkedIn</span>
+              </a>
+            )}
           </div>
         </div>
+
+        {/* Direct Company Contact Row (Email / Phone / Website) */}
+        {(job.contactEmail ||
+          company?.contactEmail ||
+          job.contactPhone ||
+          job.companyPhone ||
+          company?.contactPhone ||
+          job.companyWebsite ||
+          company?.website) && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80">
+              <span className="text-[10px] uppercase text-slate-500 flex items-center gap-1">
+                <Globe className="w-3 h-3 text-emerald-400" /> Company Website
+              </span>
+              {sanitizeHttpUrl(job.companyWebsite || company?.website) ? (
+                <a
+                  href={sanitizeHttpUrl(job.companyWebsite || company?.website)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-emerald-400 hover:underline mt-1 block truncate font-mono text-[11px]"
+                >
+                  {job.companyWebsite || company?.website}
+                </a>
+              ) : (
+                <span className="text-slate-500 mt-1 block">Not publicly listed</span>
+              )}
+            </div>
+            <div className="p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80">
+              <span className="text-[10px] uppercase text-slate-500 flex items-center gap-1">
+                <Mail className="w-3 h-3 text-blue-400" /> Hiring / Contact Email
+              </span>
+              {job.contactEmail || company?.contactEmail ? (
+                <a
+                  href={`mailto:${job.contactEmail || company?.contactEmail}`}
+                  className="text-blue-400 hover:underline mt-1 block truncate font-mono text-[11px]"
+                >
+                  {job.contactEmail || company?.contactEmail}
+                </a>
+              ) : (
+                <span className="text-slate-500 mt-1 block">Not publicly listed</span>
+              )}
+            </div>
+            <div className="p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80">
+              <span className="text-[10px] uppercase text-slate-500 flex items-center gap-1">
+                <Phone className="w-3 h-3 text-amber-400" /> Company Phone
+              </span>
+              {job.contactPhone || job.companyPhone || company?.contactPhone ? (
+                <a
+                  href={`tel:${(job.contactPhone || job.companyPhone || company?.contactPhone).replace(/[^\d+]/g, '')}`}
+                  className="text-amber-300 hover:underline mt-1 block truncate font-mono text-[11px]"
+                >
+                  {job.contactPhone || job.companyPhone || company?.contactPhone}
+                </a>
+              ) : (
+                <span className="text-slate-500 mt-1 block">Not publicly listed</span>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Source & Verification Provenance */}
         <div className="p-4 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 space-y-3">
