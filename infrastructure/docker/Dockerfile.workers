@@ -22,7 +22,8 @@ RUN npm run build:workers
 # Production runtime stage with Chromium dependencies
 FROM mcr.microsoft.com/playwright:v1.50.1-noble AS runner
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 COPY package.json package-lock.json ./
 COPY shared/package.json ./shared/

@@ -14,4 +14,5 @@ export * from './JobMatchingService';
 export * from './QueueService';
 export * from './RecruiterOutreachService';
 export * from './ResumeIntelligenceService';
+export * from './StartupIntelligenceService';
 export * from './WhatsAppBusinessService';

@@ -8,6 +8,14 @@ import { JobVerification } from '../models/JobVerification';
 import { hashString } from '../utils/crypto';
 import { validateSafeExternalUrl } from '../utils/network';
 import { resolveCompanyCareerPageUrl } from '../utils/companyLinks';
+import {
+  deriveDirectCompanyWebsite,
+  deriveWebsiteFromEmail,
+  extractBestContactEmail,
+  extractLinkedinCompanyUrl,
+  extractStartupSignals,
+  extractVerifiedPhone,
+} from '../utils/startupExtraction';
 import { logger } from '../utils/logger';
 import {
   JobSource,
@@ -1066,6 +1074,14 @@ export class JobDiscoveryService {
       return techJobs.map((item: any): RawJobPayload => {
         const loc = (item.locationRestrictions || ['Worldwide Remote']).join(', ');
         const cleanDesc = (item.description || item.excerpt || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        const applicationUrl = item.applicationLink || `https://himalayas.app/companies/${item.companySlug}/jobs`;
+        const contactEmail = extractBestContactEmail(cleanDesc);
+        const contactPhone = extractVerifiedPhone(cleanDesc);
+        const companyLinkedinUrl = extractLinkedinCompanyUrl(cleanDesc);
+        const companyWebsite =
+          deriveDirectCompanyWebsite(item.companyWebsite) ||
+          deriveDirectCompanyWebsite(item.applicationLink) ||
+          deriveWebsiteFromEmail(contactEmail);
         return {
           sourceId: String(item.guid || item.applicationLink || item.title),
           source: 'ycombinator',
@@ -1086,7 +1102,12 @@ export class JobDiscoveryService {
           ],
           skillsRequired: this.extractSkillsHeuristic(`${item.title} ${cleanDesc}`),
           benefits: ['Remote-first culture', 'Competitive compensation', 'Comprehensive health coverage'],
-          applicationUrl: item.applicationLink || `https://himalayas.app/companies/${item.companySlug}/jobs`,
+          applicationUrl,
+          companyWebsite,
+          companyLinkedinUrl,
+          contactEmail,
+          contactPhone,
+          postingDate: item.pubDate ? new Date(item.pubDate * 1000) : undefined,
         };
       });
     } catch (err: any) {
@@ -1157,13 +1178,16 @@ export class JobDiscoveryService {
         if (!isTech || company.length < 2 || company.length > 50) continue;
 
         const decodedText = text.replace(/&#x2F;/gi, '/').replace(/&amp;/gi, '&');
-        const urlMatch = decodedText.match(/https?:\/\/[^\s"<>]+/i);
-        const emailMatch = decodedText.match(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,7}\b/i);
-        const appUrl = urlMatch ? urlMatch[0] : `https://news.ycombinator.com/item?id=${c.objectID}`;
-        const contactEmail = emailMatch ? emailMatch[0] : undefined;
+        const allUrls = decodedText.match(/https?:\/\/[^\s"<>)]+/gi) || [];
+        const linkedinUrl = extractLinkedinCompanyUrl(decodedText);
+        const contactEmail = extractBestContactEmail(decodedText);
+        const contactPhone = extractVerifiedPhone(decodedText);
+        const directSite =
+          allUrls.map((u: string) => deriveDirectCompanyWebsite(u)).find(Boolean) ||
+          deriveWebsiteFromEmail(contactEmail);
+        const appUrl = allUrls[0] || `https://news.ycombinator.com/item?id=${c.objectID}`;
 
         const isRemote = (location + ' ' + cleanText).toLowerCase().includes('remote');
-        const cleanSlug = company.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
         jobs.push({
           sourceId: String(c.objectID),
@@ -1183,7 +1207,11 @@ export class JobDiscoveryService {
           skillsRequired: this.extractSkillsHeuristic(cleanText),
           benefits: ['Early startup equity', 'Remote flexibility', 'High engineering autonomy'],
           applicationUrl: appUrl,
+          companyWebsite: directSite,
+          companyLinkedinUrl: linkedinUrl,
           contactEmail,
+          contactPhone,
+          postingDate: c.created_at ? new Date(c.created_at) : undefined,
           rawData: c,
         });
       }
@@ -1479,7 +1507,13 @@ export class JobDiscoveryService {
     let updated = 0;
 
     for (const { payload, duplicateHash } of entries) {
-      const contactEmail = payload.contactEmail || this.extractEmail(payload.description);
+      const contactEmail = payload.contactEmail || extractBestContactEmail(payload.description) || this.extractEmail(payload.description);
+      const contactPhone = payload.contactPhone || payload.companyPhone || extractVerifiedPhone(payload.description);
+      const companyLinkedinUrl = payload.companyLinkedinUrl || extractLinkedinCompanyUrl(payload.description);
+      const companyWebsite =
+        payload.companyWebsite ||
+        deriveDirectCompanyWebsite(payload.applicationUrl) ||
+        deriveWebsiteFromEmail(contactEmail);
       const experienceRequirement =
         payload.experienceRequirement || this.extractExperienceRequirement(payload.description);
       const normalizedCountry = this.normalizeCountry(payload.location, payload.country, payload.description);
@@ -1534,6 +1568,10 @@ export class JobDiscoveryService {
                 country: normalizedCountry,
                 isFresherFriendly: expMeta.isFresherFriendly,
                 employerVerified,
+                ...(companyWebsite ? { companyWebsite } : {}),
+                ...(companyLinkedinUrl ? { companyLinkedinUrl } : {}),
+                ...(contactEmail ? { contactEmail } : {}),
+                ...(contactPhone ? { contactPhone } : {}),
                 ...(compensation.salaryAnnualInrMin ? {
                   salaryAnnualInrMin: compensation.salaryAnnualInrMin,
                   salaryAnnualInrMax: compensation.salaryAnnualInrMax,
@@ -1581,10 +1619,10 @@ export class JobDiscoveryService {
               benefits: payload.benefits,
               applicationUrl: payload.applicationUrl,
               applicationMethod,
-              companyLinkedinUrl: payload.companyLinkedinUrl,
-              companyWebsite: payload.companyWebsite,
-              companyPhone: payload.companyPhone,
-              contactPhone: payload.contactPhone || payload.companyPhone,
+              companyLinkedinUrl,
+              companyWebsite,
+              companyPhone: payload.companyPhone || contactPhone,
+              contactPhone,
               contactEmail,
               duplicateHash,
               isExpired: false,
@@ -1866,7 +1904,15 @@ export class JobDiscoveryService {
       isIndiaHiring: boolean;
       verified: boolean;
       website?: string;
+      linkedinUrl?: string;
       careerPageUrl?: string;
+      contactEmail?: string;
+      contactPhone?: string;
+      isStartup: boolean;
+      isRecentlyFounded: boolean;
+      foundedYear?: number;
+      fundingStage?: string;
+      batch?: string;
       count: number;
     }>();
 
@@ -1881,6 +1927,13 @@ export class JobDiscoveryService {
           ? 'custom'
           : 'none';
       const resolvedCareerPageUrl = resolveCompanyCareerPageUrl(p);
+      const email = p.contactEmail || extractBestContactEmail(p.description);
+      const phone = p.contactPhone || p.companyPhone || extractVerifiedPhone(p.description);
+      const linkedin = p.companyLinkedinUrl || extractLinkedinCompanyUrl(p.description);
+      const website =
+        p.companyWebsite || deriveDirectCompanyWebsite(p.applicationUrl) || deriveWebsiteFromEmail(email);
+      const signals = extractStartupSignals(`${p.title} ${p.description}`, p.source);
+
       const entry = bySlug.get(slug) || {
         name: p.company,
         slug,
@@ -1889,13 +1942,29 @@ export class JobDiscoveryService {
         indiaLocations: new Set<string>(),
         isIndiaHiring: false,
         verified: atsProvider !== 'none' && atsProvider !== 'custom',
-        website: p.companyWebsite,
+        website,
+        linkedinUrl: linkedin,
         careerPageUrl: resolvedCareerPageUrl,
+        contactEmail: email,
+        contactPhone: phone,
+        isStartup: signals.isStartup,
+        isRecentlyFounded: signals.isRecentlyFounded,
+        foundedYear: signals.foundedYear,
+        fundingStage: signals.fundingStage,
+        batch: signals.batch,
         count: 0,
       };
-      if (!entry.careerPageUrl && resolvedCareerPageUrl) {
-        entry.careerPageUrl = resolvedCareerPageUrl;
-      }
+      if (!entry.careerPageUrl && resolvedCareerPageUrl) entry.careerPageUrl = resolvedCareerPageUrl;
+      if (!entry.website && website) entry.website = website;
+      if (!entry.linkedinUrl && linkedin) entry.linkedinUrl = linkedin;
+      if (!entry.contactEmail && email) entry.contactEmail = email;
+      if (!entry.contactPhone && phone) entry.contactPhone = phone;
+      if (signals.isStartup) entry.isStartup = true;
+      if (signals.isRecentlyFounded) entry.isRecentlyFounded = true;
+      if (!entry.foundedYear && signals.foundedYear) entry.foundedYear = signals.foundedYear;
+      if (!entry.fundingStage && signals.fundingStage) entry.fundingStage = signals.fundingStage;
+      if (!entry.batch && signals.batch) entry.batch = signals.batch;
+
       entry.count += 1;
       const normCountry = this.normalizeCountry(p.location, p.country, p.description);
       if (normCountry === 'India') {
@@ -1914,16 +1983,28 @@ export class JobDiscoveryService {
             atsProvider: c.atsProvider,
             ...(c.atsBoardSlug ? { atsBoardSlug: c.atsBoardSlug } : {}),
             ...(c.website ? { website: c.website } : {}),
+            ...(c.linkedinUrl ? { linkedinUrl: c.linkedinUrl } : {}),
             ...(c.careerPageUrl ? { careerPageUrl: c.careerPageUrl } : {}),
+            ...(c.contactEmail ? { contactEmail: c.contactEmail } : {}),
+            ...(c.contactPhone ? { contactPhone: c.contactPhone } : {}),
+            ...(c.isStartup ? { isStartup: true } : {}),
+            ...(c.isRecentlyFounded ? { isRecentlyFounded: true } : {}),
+            ...(c.foundedYear ? { foundedYear: c.foundedYear } : {}),
+            ...(c.fundingStage ? { fundingStage: c.fundingStage } : {}),
+            ...(c.batch ? { batch: c.batch } : {}),
             isIndiaHiring: c.isIndiaHiring,
             verificationStatus: (c.verified ? 'verified' : 'unverified') as 'verified' | 'unverified',
             verificationMethod: c.verified ? ('ats_official' as const) : undefined,
             lastCheckedAt: new Date(),
+            latestJobDiscoveredAt: new Date(),
             activeJobCount: c.count,
           },
-          ...(c.indiaLocations.size > 0
-            ? { $addToSet: { indiaLocations: { $each: Array.from(c.indiaLocations) } } }
-            : {}),
+          $addToSet: {
+            contactSources: 'job_posting',
+            ...(c.indiaLocations.size > 0
+              ? { indiaLocations: { $each: Array.from(c.indiaLocations) } }
+              : {}),
+          },
         },
         upsert: true,
       },

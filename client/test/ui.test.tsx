@@ -19,6 +19,7 @@ import { ResumeStudioPanel } from '../src/components/ResumeStudioPanel';
 import { InterviewStudioPanel } from '../src/components/InterviewStudioPanel';
 import { CareerGrowthPage } from '../src/pages/CareerGrowthPage';
 import { AIAgentsPage } from '../src/pages/AIAgentsPage';
+import { StartupsPage } from '../src/pages/StartupsPage';
 import { Sidebar } from '../src/components/Sidebar';
 import { OffersPage } from '../src/pages/OffersPage';
 import { RejectionsPage } from '../src/pages/RejectionsPage';
@@ -201,6 +202,7 @@ describe('Frontend Stores, Components & UI Screens', () => {
       </QueryClientProvider>
     );
     expect(html).toContain('Career Twin');
+    expect(html).toContain('Startup Radar');
     expect(html).toContain('Career Growth');
     expect(html).toContain('AI Career Agents');
     expect(html).toContain('Offers Received');
@@ -266,5 +268,20 @@ describe('Frontend Stores, Components & UI Screens', () => {
     expect(normalizedHtml).toContain('https://boards.greenhouse.io/stripe');
     expect(normalizedHtml).toContain('Offer Received — Stripe');
     expect(normalizedHtml).toContain('INR 28 LPA');
+  });
+
+  it('renders StartupsPage cleanly with Startup Radar filters and discovery CTA', () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const html = renderToString(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <StartupsPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    expect(html).toContain('Startup Radar');
+    expect(html).toContain('Discover &amp; Enrich Startups');
+    expect(html).toContain('Recently Founded Only');
+    expect(html).toContain('Has Email / Phone');
   });
 });

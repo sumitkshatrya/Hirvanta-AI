@@ -6,6 +6,7 @@ import { Navbar } from './components/Navbar';
 import { LandingPage } from './pages/LandingPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { DiscoverJobsPage } from './pages/DiscoverJobsPage';
+import { StartupsPage } from './pages/StartupsPage';
 import { JobDetailsPage } from './pages/JobDetailsPage';
 import { RecommendationsPage } from './pages/RecommendationsPage';
 import { MyResumePage } from './pages/MyResumePage';
@@ -46,6 +47,11 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         return { title: 'Career Pipeline Overview', subtitle: 'Real-time database telemetry, funnel, and worker health' };
       case '/jobs':
         return { title: 'Discover Jobs', subtitle: 'Verified roles across official ATS boards and permitted feeds' };
+      case '/startups':
+        return {
+          title: 'Startup Radar',
+          subtitle: 'Recently founded startups with active openings, direct URLs, and verified contacts',
+        };
       case '/recommendations':
         return { title: 'AI Job Recommendations', subtitle: 'Explainable scoring grounded in your verified profile' };
       case '/resume':
@@ -183,6 +189,7 @@ export const App: React.FC = () => {
 
         <Route path="/" element={<RootEntry />} />
         <Route path="/jobs" element={<ProtectedRoute><DiscoverJobsPage /></ProtectedRoute>} />
+        <Route path="/startups" element={<ProtectedRoute><StartupsPage /></ProtectedRoute>} />
         <Route path="/jobs/:id" element={<ProtectedRoute><JobDetailsPage /></ProtectedRoute>} />
         <Route path="/recommendations" element={<ProtectedRoute><RecommendationsPage /></ProtectedRoute>} />
         <Route path="/resume" element={<ProtectedRoute><MyResumePage /></ProtectedRoute>} />

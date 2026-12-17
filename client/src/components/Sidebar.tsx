@@ -23,6 +23,7 @@ import {
   X,
   TrendingUp,
   Bot,
+  Rocket,
 } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { api } from '../lib/api';
@@ -39,6 +40,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: 'Overview', path: '/', icon: LayoutDashboard, group: 'core' },
   { label: 'Discover Jobs', path: '/jobs', icon: Search, group: 'core' },
+  { label: 'Startup Radar', path: '/startups', icon: Rocket, group: 'core' },
   { label: 'AI Matchmaker', path: '/recommendations', icon: Sparkles, group: 'core' },
   { label: 'Applications', path: '/applications', icon: Send, group: 'core' },
   { label: 'Interview Studio', path: '/interviews', icon: CalendarCheck, group: 'core' },
