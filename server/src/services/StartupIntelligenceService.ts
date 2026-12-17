@@ -59,6 +59,44 @@ export interface StartupListResponse {
   };
 }
 
+function matchesVacancyExperience(
+  vacancy: IStartupVacancy,
+  fresherOnly?: boolean,
+  experienceYears?: number
+): boolean {
+  if (fresherOnly) {
+    const isFresher =
+      Boolean(vacancy.isFresherFriendly) ||
+      ['fresher', 'internship', 'junior'].includes(vacancy.experienceLevel) ||
+      (vacancy.minExperienceYears !== undefined && vacancy.minExperienceYears <= 1);
+    if (!isFresher) return false;
+  }
+
+  if (experienceYears !== undefined) {
+    const yoe = experienceYears;
+    const fallbackLevels =
+      yoe <= 1
+        ? ['fresher', 'internship', 'junior']
+        : yoe <= 4
+        ? ['junior', 'mid']
+        : yoe <= 8
+        ? ['mid', 'senior']
+        : ['senior', 'lead', 'executive'];
+
+    if (yoe <= 1 && vacancy.isFresherFriendly) return true;
+    if (vacancy.minExperienceYears !== undefined) {
+      const withinMax =
+        vacancy.maxExperienceYears === undefined ||
+        vacancy.maxExperienceYears === null ||
+        vacancy.maxExperienceYears >= yoe;
+      return vacancy.minExperienceYears <= yoe && withinMax;
+    }
+    return fallbackLevels.includes(vacancy.experienceLevel);
+  }
+
+  return true;
+}
+
 export class StartupIntelligenceService {
   private discoveryService: JobDiscoveryService;
 
@@ -405,7 +443,7 @@ export class StartupIntelligenceService {
 
     const activeJobs = await Job.find({ isExpired: false })
       .select(
-        'title company location country workplaceType employmentType experienceLevel salaryMin salaryMax salaryCurrency salaryLpaMin salaryLpaMax skillsRequired applicationUrl applicationMethod source postingDate discoveredAt employerVerified isFresherFriendly description companyId companyWebsite companyLinkedinUrl companyPhone contactPhone contactEmail'
+        'title company location country workplaceType employmentType experienceLevel experienceRequirement minExperienceYears maxExperienceYears salaryMin salaryMax salaryCurrency salaryLpaMin salaryLpaMax skillsRequired applicationUrl applicationMethod source postingDate discoveredAt employerVerified isFresherFriendly description companyId companyWebsite companyLinkedinUrl companyPhone contactPhone contactEmail'
       )
       .sort({ discoveredAt: -1 })
       .limit(2000)
@@ -498,6 +536,9 @@ export class StartupIntelligenceService {
           workplaceType: j.workplaceType,
           employmentType: j.employmentType,
           experienceLevel: j.experienceLevel,
+          experienceRequirement: j.experienceRequirement,
+          minExperienceYears: j.minExperienceYears,
+          maxExperienceYears: j.maxExperienceYears,
           salaryMin: j.salaryMin,
           salaryMax: j.salaryMax,
           salaryCurrency: j.salaryCurrency,
@@ -544,25 +585,40 @@ export class StartupIntelligenceService {
       });
     }
 
-    // Apply user filters
-    const filtered = allStartups.filter((s) => {
-      if (query.recentlyFoundedOnly && !s.isRecentlyFounded) return false;
-      if (query.hasContactOnly && !s.contactEmail && !s.contactPhone) return false;
+    // Apply user filters (including vacancy-level YOE & workplace filtering)
+    const hasVacancyFilter =
+      Boolean(query.fresherOnly) ||
+      query.experienceYears !== undefined ||
+      Boolean(query.workplaceType && query.workplaceType !== 'any');
+
+    const filtered: IStartupProfile[] = [];
+    for (const s of allStartups) {
+      if (query.recentlyFoundedOnly && !s.isRecentlyFounded) continue;
+      if (query.hasContactOnly && !s.contactEmail && !s.contactPhone) continue;
       if (
         query.indiaFirst &&
         !s.isIndiaHiring &&
         !s.vacancies.some((v) => v.workplaceType === 'remote' && v.country === 'Worldwide')
       ) {
-        return false;
-      }
-      if (query.workplaceType && query.workplaceType !== 'any') {
-        if (!s.vacancies.some((v) => v.workplaceType === query.workplaceType)) return false;
+        continue;
       }
       if (query.stage) {
         const st = query.stage.toLowerCase();
         const combinedStage = `${s.fundingStage || ''} ${s.batch || ''}`.toLowerCase();
-        if (!combinedStage.includes(st)) return false;
+        if (!combinedStage.includes(st)) continue;
       }
+
+      const matchingVacancies = hasVacancyFilter
+        ? s.vacancies.filter((v) => {
+            if (query.workplaceType && query.workplaceType !== 'any' && v.workplaceType !== query.workplaceType) {
+              return false;
+            }
+            return matchesVacancyExperience(v, query.fresherOnly, query.experienceYears);
+          })
+        : s.vacancies;
+
+      if (matchingVacancies.length === 0) continue;
+
       if (query.query) {
         const q = query.query.toLowerCase();
         const matchesCompany =
@@ -571,15 +627,20 @@ export class StartupIntelligenceService {
           (s.batch || '').toLowerCase().includes(q) ||
           (s.fundingStage || '').toLowerCase().includes(q) ||
           s.locations.some((l) => l.toLowerCase().includes(q));
-        const matchesVacancy = s.vacancies.some(
+        const matchesVacancy = matchingVacancies.some(
           (v) =>
             v.title.toLowerCase().includes(q) ||
             v.skillsRequired.some((sk) => sk.toLowerCase().includes(q))
         );
-        if (!matchesCompany && !matchesVacancy) return false;
+        if (!matchesCompany && !matchesVacancy) continue;
       }
-      return true;
-    });
+
+      filtered.push({
+        ...s,
+        activeJobCount: matchingVacancies.length,
+        vacancies: matchingVacancies,
+      });
+    }
 
     // Sort according to user preference
     filtered.sort((a, b) => {

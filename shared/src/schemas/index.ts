@@ -290,6 +290,11 @@ export const StartupQuerySchema = z.object({
     .union([z.boolean(), z.string()])
     .optional()
     .transform((v) => v === true || v === 'true' || v === '1'),
+  fresherOnly: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === 'true' || v === '1'),
+  experienceYears: z.coerce.number().min(0).max(50).optional(),
   workplaceType: z.enum(['remote', 'hybrid', 'onsite', 'any']).optional(),
   stage: z.string().optional(),
   sortBy: z.enum(['newest_jobs', 'recently_founded', 'most_openings']).default('newest_jobs'),

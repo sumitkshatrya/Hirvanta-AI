@@ -283,5 +283,7 @@ describe('Frontend Stores, Components & UI Screens', () => {
     expect(html).toContain('Discover &amp; Enrich Startups');
     expect(html).toContain('Recently Founded Only');
     expect(html).toContain('Has Email / Phone');
+    expect(html).toContain('Experience: Any');
+    expect(html).toContain('Write YOE');
   });
 });
