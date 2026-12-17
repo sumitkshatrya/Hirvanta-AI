@@ -434,6 +434,9 @@ export interface IStartupVacancy {
   workplaceType: WorkplaceType;
   employmentType: EmploymentType;
   experienceLevel: ExperienceLevel;
+  experienceRequirement?: string;
+  minExperienceYears?: number;
+  maxExperienceYears?: number;
   salaryMin?: number;
   salaryMax?: number;
   salaryCurrency?: string;

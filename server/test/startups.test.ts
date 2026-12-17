@@ -198,4 +198,77 @@ describe('Startup Extraction & StartupIntelligenceService', () => {
     expect(contactFiltered.startups[0].website).toBe('https://novastack.ai');
     expect(contactFiltered.startups[0].linkedinUrl).toBe('https://www.linkedin.com/company/novastack-ai');
   });
+
+  it('filters startup vacancies by experienceYears and fresherOnly and updates open role counts', async () => {
+    const fakeJobs = [
+      {
+        _id: 'y1',
+        title: 'Founding Junior Full Stack Engineer',
+        company: 'NovaStack AI',
+        location: 'Bengaluru, India',
+        country: 'India',
+        workplaceType: 'hybrid',
+        employmentType: 'full_time',
+        experienceLevel: 'junior',
+        minExperienceYears: 0,
+        maxExperienceYears: 2,
+        isFresherFriendly: true,
+        skillsRequired: ['React', 'Node.js'],
+        applicationUrl: 'https://novastack.ai/jobs/junior',
+        applicationMethod: 'playwright_browser',
+        source: 'ycombinator',
+        discoveredAt: new Date('2026-12-17T10:00:00Z'),
+        description: '0-2 years experience. Seed startup.',
+      },
+      {
+        _id: 'y2',
+        title: 'Principal Systems Architect',
+        company: 'NovaStack AI',
+        location: 'Bengaluru, India',
+        country: 'India',
+        workplaceType: 'hybrid',
+        employmentType: 'full_time',
+        experienceLevel: 'senior',
+        minExperienceYears: 7,
+        maxExperienceYears: 12,
+        isFresherFriendly: false,
+        skillsRequired: ['Rust', 'Kubernetes'],
+        applicationUrl: 'https://novastack.ai/jobs/principal',
+        applicationMethod: 'playwright_browser',
+        source: 'ycombinator',
+        discoveredAt: new Date('2026-12-16T10:00:00Z'),
+        description: '7+ years experience required.',
+      },
+    ];
+
+    vi.spyOn(Job, 'find').mockReturnValue({
+      select: () => ({
+        sort: () => ({
+          limit: () => ({
+            lean: async () => fakeJobs,
+          }),
+        }),
+      }),
+    } as any);
+
+    vi.spyOn(Company, 'find').mockReturnValue({
+      lean: async () => [],
+    } as any);
+
+    const service = new StartupIntelligenceService();
+
+    const juniorRes = await service.listStartupsWithVacancies({ experienceYears: 1 });
+    expect(juniorRes.startups).toHaveLength(1);
+    expect(juniorRes.startups[0].activeJobCount).toBe(1);
+    expect(juniorRes.startups[0].vacancies.map((v) => v._id)).toEqual(['y1']);
+    expect(juniorRes.stats.totalOpenRoles).toBe(1);
+
+    const seniorRes = await service.listStartupsWithVacancies({ experienceYears: 8 });
+    expect(seniorRes.startups).toHaveLength(1);
+    expect(seniorRes.startups[0].activeJobCount).toBe(1);
+    expect(seniorRes.startups[0].vacancies.map((v) => v._id)).toEqual(['y2']);
+
+    const fresherRes = await service.listStartupsWithVacancies({ fresherOnly: true });
+    expect(fresherRes.startups[0].vacancies.map((v) => v._id)).toEqual(['y1']);
+  });
 });

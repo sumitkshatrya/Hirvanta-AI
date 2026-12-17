@@ -67,6 +67,18 @@ function formatVacancySalary(v: IStartupVacancy): string | null {
   return maxK ? `${currency} ${minK}k-${maxK}k` : `${currency} ${minK}k`;
 }
 
+function formatVacancyExperience(v: IStartupVacancy): string {
+  if (v.experienceRequirement) return v.experienceRequirement;
+  if (v.minExperienceYears !== undefined) {
+    if (v.maxExperienceYears !== undefined && v.maxExperienceYears !== v.minExperienceYears) {
+      return `${v.minExperienceYears}-${v.maxExperienceYears} yrs`;
+    }
+    return v.minExperienceYears === 0 ? '0 yrs (Fresher)' : `${v.minExperienceYears}+ yrs`;
+  }
+  if (v.isFresherFriendly) return 'Fresher';
+  return v.experienceLevel ? v.experienceLevel.charAt(0).toUpperCase() + v.experienceLevel.slice(1) : 'Any YOE';
+}
+
 export const StartupsPage: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -77,6 +89,9 @@ export const StartupsPage: React.FC = () => {
   const [hasContactOnly, setHasContactOnly] = useState(false);
   const [indiaFirst, setIndiaFirst] = useState(false);
   const [workplaceType, setWorkplaceType] = useState('any');
+  const [experienceMode, setExperienceMode] = useState<string>('any');
+  const [manualExperience, setManualExperience] = useState<string>('');
+  const [debouncedManualExperience, setDebouncedManualExperience] = useState<string>('');
   const [sortBy, setSortBy] = useState<'newest_jobs' | 'recently_founded' | 'most_openings'>('newest_jobs');
   const [page, setPage] = useState(1);
 
@@ -97,6 +112,30 @@ export const StartupsPage: React.FC = () => {
     return () => clearTimeout(timer);
   }, [query]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedManualExperience(manualExperience.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [manualExperience]);
+
+  const parsedManualYoe =
+    debouncedManualExperience !== '' &&
+    !Number.isNaN(Number(debouncedManualExperience)) &&
+    Number(debouncedManualExperience) >= 0 &&
+    Number(debouncedManualExperience) <= 50
+      ? Number(debouncedManualExperience)
+      : undefined;
+
+  const activeExperienceYears =
+    experienceMode === 'fresher'
+      ? undefined
+      : parsedManualYoe !== undefined
+      ? parsedManualYoe
+      : experienceMode !== 'any' && experienceMode !== 'custom'
+      ? Number(experienceMode)
+      : undefined;
+
   const { data, isLoading, isFetching } = useQuery({
     queryKey: [
       'startups',
@@ -105,6 +144,8 @@ export const StartupsPage: React.FC = () => {
       hasContactOnly,
       indiaFirst,
       workplaceType,
+      experienceMode,
+      activeExperienceYears,
       sortBy,
       page,
     ],
@@ -115,6 +156,8 @@ export const StartupsPage: React.FC = () => {
           recentlyFoundedOnly: recentlyFoundedOnly || undefined,
           hasContactOnly: hasContactOnly || undefined,
           indiaFirst: indiaFirst || undefined,
+          fresherOnly: experienceMode === 'fresher' ? true : undefined,
+          experienceYears: activeExperienceYears,
           workplaceType: workplaceType !== 'any' ? workplaceType : undefined,
           sortBy,
           page,
@@ -397,6 +440,69 @@ export const StartupsPage: React.FC = () => {
             <MapPin className="w-3 h-3" />
             <span>India &amp; Global Remote</span>
           </button>
+
+          <div className="inline-flex items-center h-8 rounded-lg border border-slate-800 surface-subpanel bg-slate-950 overflow-hidden">
+            <select
+              aria-label="Startup experience years"
+              value={experienceMode}
+              onChange={(e) => {
+                const val = e.target.value;
+                setExperienceMode(val);
+                setPage(1);
+                if (val === 'any' || val === 'fresher') {
+                  setManualExperience('');
+                  setDebouncedManualExperience('');
+                } else if (val !== 'custom') {
+                  setManualExperience(val);
+                  setDebouncedManualExperience(val);
+                }
+              }}
+              className={`h-8 px-2.5 bg-transparent text-[11px] font-medium focus:outline-none ${
+                experienceMode !== 'any' ? 'text-emerald-400' : 'text-adaptive text-slate-300'
+              }`}
+            >
+              <option value="any">Experience: Any</option>
+              <option value="fresher">Fresher &amp; 0-1 YOE</option>
+              {Array.from({ length: 31 }, (_, yr) => (
+                <option key={yr} value={String(yr)}>
+                  {yr === 0 ? '0 Years (Fresher)' : yr === 1 ? '1 Year YOE' : `${yr} Years YOE`}
+                </option>
+              ))}
+              <option value="custom">Custom / Manual YOE</option>
+            </select>
+
+            <div className="h-4 w-px bg-slate-800" />
+
+            <input
+              type="number"
+              min={0}
+              max={50}
+              step="0.5"
+              aria-label="Manual startup years of experience"
+              value={manualExperience}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setManualExperience(raw);
+                setPage(1);
+                const trimmed = raw.trim();
+                if (!trimmed) {
+                  setExperienceMode('any');
+                  return;
+                }
+                const num = Number(trimmed);
+                if (!Number.isNaN(num) && num >= 0 && num <= 50) {
+                  if (Number.isInteger(num) && num <= 30) {
+                    setExperienceMode(String(num));
+                  } else {
+                    setExperienceMode('custom');
+                  }
+                }
+              }}
+              placeholder="Write YOE"
+              title="Write experience years manually (e.g. 0, 1.5, 3, 12)"
+              className="w-24 h-8 px-2 bg-transparent text-[11px] text-adaptive text-slate-200 placeholder:text-slate-500 focus:outline-none"
+            />
+          </div>
         </div>
       </div>
 
@@ -678,6 +784,9 @@ export const StartupsPage: React.FC = () => {
                                 <span className="truncate max-w-[180px]">{v.location}</span>
                                 <span className="px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-300 capitalize">
                                   {v.workplaceType}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
+                                  {formatVacancyExperience(v)}
                                 </span>
                                 {salaryText && <span className="text-emerald-400 font-medium">{salaryText}</span>}
                                 <span>{formatRelativeTime(v.discoveredAt)}</span>
