@@ -7,6 +7,8 @@ export class AIService {
   private static instance: AIService;
   private openai: OpenAI | null = null;
   private geminiQuotaExceededUntil: number = 0;
+  private geminiTimeoutCooldownUntil: number = 0;
+  private geminiUnavailableModels: Map<string, number> = new Map();
 
   private constructor() {
     if (config.openai.apiKey) {
@@ -28,39 +30,69 @@ export class AIService {
     return AIService.instance;
   }
 
+  private getGeminiModelsToTry(): string[] {
+    const primary = config.ai.geminiModel || 'gemini-3-flash-preview';
+    const candidates = [primary, 'gemini-3-flash-preview', 'gemini-flash-lite-latest'];
+    const now = Date.now();
+    return Array.from(new Set(candidates)).filter((m) => {
+      const blockedUntil = this.geminiUnavailableModels.get(m) || 0;
+      return now > blockedUntil;
+    });
+  }
+
+  private handleGeminiError(err: any, model: string, context: string): boolean {
+    const msg = err.response?.data?.error?.message || err.message || '';
+    const status = err.response?.status;
+    if (status === 429 || msg.includes('quota') || msg.includes('Quota exceeded')) {
+      this.geminiQuotaExceededUntil = Date.now() + 60 * 60 * 1000;
+      logger.warn('Gemini API quota reached. Falling back to alternate provider or deterministic templates.');
+      return false; // Stop trying more Gemini models on quota exhaustion
+    }
+    if (status === 404 || /no longer available|not found/i.test(msg)) {
+      this.geminiUnavailableModels.set(model, Date.now() + 60 * 60 * 1000);
+      logger.warn(`Gemini model "${model}" unavailable (${status || '404'}). Trying fallback model.`);
+      return true;
+    }
+    if (err.code === 'ECONNABORTED' || /timeout/i.test(msg)) {
+      this.geminiTimeoutCooldownUntil = Date.now() + 2 * 60 * 1000;
+      logger.warn(`Gemini ${context} timeout on "${model}". Pausing Gemini briefly and falling back.`);
+      return true;
+    }
+    logger.warn(`Gemini ${context} error (${model}): ${msg}`);
+    return true;
+  }
+
   private async tryGeminiJson<T>(systemPrompt: string, userPrompt: string): Promise<T | null> {
     if (
       !config.ai.geminiApiKey ||
-      (this.geminiQuotaExceededUntil && Date.now() <= this.geminiQuotaExceededUntil)
+      (this.geminiQuotaExceededUntil && Date.now() <= this.geminiQuotaExceededUntil) ||
+      (this.geminiTimeoutCooldownUntil && Date.now() <= this.geminiTimeoutCooldownUntil)
     ) {
       return null;
     }
-    try {
-      const model = config.ai.geminiModel || 'gemini-2.5-flash';
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.ai.geminiApiKey}`;
-      const promptText = `${systemPrompt}\n\nIMPORTANT: You MUST respond ONLY with a single valid JSON object. Do not include markdown code block syntax (like \`\`\`json).\n\nUser request:\n${userPrompt}`;
+    const promptText = `${systemPrompt}\n\nIMPORTANT: You MUST respond ONLY with a single valid JSON object. Do not include markdown code block syntax (like \`\`\`json).\n\nUser request:\n${userPrompt}`;
+    for (const model of this.getGeminiModelsToTry()) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.ai.geminiApiKey}`;
+        const response = await axios.post(
+          url,
+          {
+            contents: [{ role: 'user', parts: [{ text: promptText }] }],
+            generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+          },
+          { timeout: config.ai.timeoutMs || 15000 }
+        );
 
-      const response = await axios.post(
-        url,
-        {
-          contents: [{ role: 'user', parts: [{ text: promptText }] }],
-          generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
-        },
-        { timeout: config.ai.timeoutMs || 15000 }
-      );
-
-      const rawText = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (rawText) {
-        const cleaned = rawText.replace(/^```json\s*/, '').replace(/```\s*$/, '').trim();
-        return JSON.parse(cleaned) as T;
-      }
-    } catch (err: any) {
-      const msg = err.response?.data?.error?.message || err.message || '';
-      if (err.response?.status === 429 || msg.includes('quota') || msg.includes('Quota exceeded')) {
-        this.geminiQuotaExceededUntil = Date.now() + 60 * 60 * 1000;
-        logger.warn('Gemini API quota reached. Falling back to alternate provider or deterministic templates.');
-      } else {
-        logger.warn(`Gemini generateJSON error: ${msg}`);
+        const rawText = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (rawText) {
+          const cleaned = rawText.replace(/^```json\s*/, '').replace(/```\s*$/, '').trim();
+          this.geminiTimeoutCooldownUntil = 0;
+          return JSON.parse(cleaned) as T;
+        }
+      } catch (err: any) {
+        const shouldContinue = this.handleGeminiError(err, model, 'generateJSON');
+        if (!shouldContinue) break;
+        if (err.code === 'ECONNABORTED' || /timeout/i.test(err.message || '')) break;
       }
     }
     return null;
@@ -92,32 +124,32 @@ export class AIService {
   private async tryGeminiText(systemPrompt: string, userPrompt: string): Promise<string | null> {
     if (
       !config.ai.geminiApiKey ||
-      (this.geminiQuotaExceededUntil && Date.now() <= this.geminiQuotaExceededUntil)
+      (this.geminiQuotaExceededUntil && Date.now() <= this.geminiQuotaExceededUntil) ||
+      (this.geminiTimeoutCooldownUntil && Date.now() <= this.geminiTimeoutCooldownUntil)
     ) {
       return null;
     }
-    try {
-      const model = config.ai.geminiModel || 'gemini-2.5-flash';
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.ai.geminiApiKey}`;
+    for (const model of this.getGeminiModelsToTry()) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.ai.geminiApiKey}`;
+        const response = await axios.post(
+          url,
+          {
+            contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+            generationConfig: { temperature: 0.2 },
+          },
+          { timeout: config.ai.timeoutMs || 15000 }
+        );
 
-      const response = await axios.post(
-        url,
-        {
-          contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
-          generationConfig: { temperature: 0.2 },
-        },
-        { timeout: config.ai.timeoutMs || 15000 }
-      );
-
-      const text = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (text) return text.trim();
-    } catch (err: any) {
-      const msg = err.response?.data?.error?.message || err.message || '';
-      if (err.response?.status === 429 || msg.includes('quota') || msg.includes('Quota exceeded')) {
-        this.geminiQuotaExceededUntil = Date.now() + 60 * 60 * 1000;
-        logger.warn('Gemini API quota reached. Falling back to alternate provider or deterministic templates.');
-      } else {
-        logger.warn(`Gemini generateText error: ${msg}`);
+        const text = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (text) {
+          this.geminiTimeoutCooldownUntil = 0;
+          return text.trim();
+        }
+      } catch (err: any) {
+        const shouldContinue = this.handleGeminiError(err, model, 'generateText');
+        if (!shouldContinue) break;
+        if (err.code === 'ECONNABORTED' || /timeout/i.test(err.message || '')) break;
       }
     }
     return null;

@@ -148,9 +148,50 @@ export class ProfileController {
     }
 
     const rawText = await resumeService.extractTextFromBuffer(file.buffer, file.mimetype);
+    if (!rawText || rawText.trim().length < 20) {
+      res.status(400).json({
+        success: false,
+        message:
+          'Could not extract readable text from this file. If this is a scanned or image-only PDF, please upload a text-based PDF or DOCX resume.',
+      });
+      return;
+    }
+
     const analyzed = await resumeService.analyzeResumeText(rawText);
 
-    // Synchronize and provision CandidateProfile BEFORE promoting the uploaded resume as primary
+    // Deduplicate identical uploads for the same candidate
+    let resumeDoc = await Resume.findOne({
+      userId: req.userId,
+      fileSizeBytes: file.size,
+      rawExtractedText: rawText,
+    });
+
+    if (resumeDoc) {
+      resumeDoc.originalFileName = file.originalname;
+      resumeDoc.mimeType = file.mimetype;
+      resumeDoc.parsedProfileSnapshot = analyzed;
+      resumeDoc.isPrimary = true;
+      await resumeDoc.save();
+    } else {
+      resumeDoc = await Resume.create({
+        userId: req.userId,
+        organizationId: req.organizationId,
+        originalFileName: file.originalname,
+        storageKey: `resumes/${req.userId}/${Date.now()}-${file.originalname}`,
+        mimeType: file.mimetype,
+        fileSizeBytes: file.size,
+        rawExtractedText: rawText,
+        parsedProfileSnapshot: analyzed,
+        isPrimary: true,
+      });
+    }
+
+    await Resume.updateMany(
+      { userId: req.userId, _id: { $ne: resumeDoc._id } },
+      { isPrimary: false }
+    );
+
+    // Synchronize and provision CandidateProfile after resume persistence succeeds
     const existing = await CandidateProfile.findOne({ userId: req.userId });
     const profileDoc = await CandidateProfile.findOneAndUpdate(
       { userId: req.userId },
@@ -185,20 +226,6 @@ export class ProfileController {
       },
       { upsert: true, new: true, runValidators: true }
     );
-
-    await Resume.updateMany({ userId: req.userId }, { isPrimary: false });
-
-    const resumeDoc = await Resume.create({
-      userId: req.userId,
-      organizationId: req.organizationId,
-      originalFileName: file.originalname,
-      storageKey: `resumes/${req.userId}/${Date.now()}-${file.originalname}`,
-      mimeType: file.mimetype,
-      fileSizeBytes: file.size,
-      rawExtractedText: rawText,
-      parsedProfileSnapshot: analyzed,
-      isPrimary: true,
-    });
 
     await careerTwinService.syncFromProfileAndResume(
       req.userId!,
@@ -241,12 +268,13 @@ export class ProfileController {
     const baseResume = await Resume.findOne({ _id: version.baseResumeId, userId: req.userId });
     const snap = baseResume?.parsedProfileSnapshot || {};
 
+    const baseWorkHistory = profile?.workHistory?.length ? profile.workHistory : snap.workHistory || [];
     const details = {
       fullName: profile?.fullName || snap.fullName || 'Candidate',
       email: profile?.email || snap.email || '',
       phone: profile?.phone || snap.phone || '',
       location: profile?.currentLocation || snap.currentLocation || '',
-      workHistory: profile?.workHistory?.length ? profile.workHistory : snap.workHistory || [],
+      workHistory: resumeService.applyTailoredBullets(baseWorkHistory, version.tailoredBulletPoints || []),
       education: profile?.education?.length ? profile.education : snap.education || [],
       projects: profile?.projects?.length ? profile.projects : snap.projects || [],
     };
@@ -346,11 +374,59 @@ export class ProfileController {
   }
 
   public static async listResumeVersions(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const versions = await ResumeVersion.find({ userId: req.userId })
-      .populate('jobId', 'title company location')
-      .sort({ createdAt: -1 })
-      .limit(50);
-    res.json({ success: true, versions });
+    const rawLimit = req.query.limit ? parseInt(String(req.query.limit), 10) : 50;
+    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 50;
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+
+    const filter: Record<string, any> = { userId: req.userId };
+    if (q) {
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const matchingJobs = await Job.find({
+        $or: [
+          { title: { $regex: escaped, $options: 'i' } },
+          { company: { $regex: escaped, $options: 'i' } },
+        ],
+      })
+        .select('_id')
+        .limit(100)
+        .lean();
+      filter.$or = [
+        { tailoredHeadline: { $regex: escaped, $options: 'i' } },
+        ...(matchingJobs.length > 0 ? [{ jobId: { $in: matchingJobs.map((j) => j._id) } }] : []),
+      ];
+    }
+
+    const [versions, totalCount] = await Promise.all([
+      ResumeVersion.find(filter)
+        .populate('jobId', 'title company location')
+        .sort({ createdAt: -1 })
+        .limit(limit),
+      ResumeVersion.countDocuments({ userId: req.userId }),
+    ]);
+    res.json({ success: true, versions, totalCount });
+  }
+
+  public static async deleteResumeVersion(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ success: false, message: 'Invalid resume version ID' });
+      return;
+    }
+
+    const deleted = await ResumeVersion.findOneAndDelete({
+      _id: req.params.id,
+      userId: req.userId,
+    });
+    if (!deleted) {
+      res.status(404).json({ success: false, message: 'Resume version not found' });
+      return;
+    }
+
+    await DocumentGenerationHistory.deleteMany({
+      userId: req.userId,
+      resumeVersionId: deleted._id,
+    }).catch(() => {});
+
+    res.json({ success: true, deletedId: deleted._id, message: 'Resume version deleted' });
   }
 
   public static async analyzeResumeStudio(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -496,6 +572,30 @@ export class ProfileController {
     );
     if (guard.blockedClaims.length > 0) {
       tailored.highlightedSkills = guard.verifiedOnlySkills;
+      // Strip any blocked unverified claims from summary and rebuild rendered markdown & files
+      let safeSummary = tailored.tailoredSummary || '';
+      for (const claim of guard.blockedClaims) {
+        const esc = claim.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        safeSummary = safeSummary.replace(new RegExp(`\\b${esc}\\b[,;]?\\s*`, 'gi'), '');
+      }
+      tailored.tailoredSummary = safeSummary.replace(/\s{2,}/g, ' ').trim();
+      const safeWork = resumeService.applyTailoredBullets(
+        profile.workHistory || [],
+        tailored.tailoredBulletPoints || []
+      );
+      tailored.formattedMarkdownContent = resumeService.renderTailoredMarkdown({
+        fullName: profile.fullName,
+        tailoredHeadline: tailored.tailoredHeadline,
+        email: profile.email,
+        phone: profile.phone,
+        location: profile.currentLocation,
+        tailoredSummary: tailored.tailoredSummary,
+        highlightedSkills: tailored.highlightedSkills,
+        workHistory: safeWork,
+        education: profile.education || [],
+        projects: profile.projects || [],
+        rawTextFallback: ensuredBaseResume.rawExtractedText,
+      });
       tailored.isFactuallyAccurate = true;
       await tailored.save();
     }

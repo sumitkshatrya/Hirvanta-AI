@@ -108,13 +108,22 @@ export const OnboardingWizardPage: React.FC = () => {
     e.target.value = '';
     if (!file) return;
 
+    if (!/\.(pdf|docx|doc)$/i.test(file.name)) {
+      alert('Please upload a PDF, DOCX, or DOC resume file.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      alert('Resume file must be 10MB or smaller.');
+      return;
+    }
+
     const formData = new FormData();
     formData.append('resume', file);
 
     setUploading(true);
     try {
       const res = await api.post('/profile/upload-resume', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        headers: { 'Content-Type': undefined },
       });
       const merged = res.data.profile || res.data.extractedProfile;
       if (merged) {

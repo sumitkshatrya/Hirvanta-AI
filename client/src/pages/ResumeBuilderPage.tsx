@@ -1,55 +1,65 @@
 import React, { useEffect, useState } from 'react';
-import { FileEdit, Sparkles, Copy, Check, Download, ShieldCheck } from 'lucide-react';
+import { FileEdit, Sparkles, Copy, Check, Download, ShieldCheck, AlertCircle, Search, X } from 'lucide-react';
 import { api } from '../lib/api';
 
 export const ResumeBuilderPage: React.FC = () => {
   const [jobs, setJobs] = useState<any[]>([]);
+  const [jobSearch, setJobSearch] = useState('');
   const [versions, setVersions] = useState<any[]>([]);
+  const [totalVersionsCount, setTotalVersionsCount] = useState(0);
+  const [versionSearch, setVersionSearch] = useState('');
   const [selectedJobId, setSelectedJobId] = useState<string>('');
   const [tailoring, setTailoring] = useState(false);
-  const [generatedApp, setGeneratedApp] = useState<any>(null);
   const [activeVersion, setActiveVersion] = useState<any>(null);
   const [copied, setCopied] = useState(false);
   const [downloadingFormat, setDownloadingFormat] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const loadData = async () => {
+  const loadJobs = async (queryText = '') => {
     try {
-      const [jobsRes, resumesRes] = await Promise.allSettled([
-        api.get('/jobs'),
-        api.get('/profile/resumes'),
-      ]);
-      if (jobsRes.status === 'fulfilled') {
-        const list = jobsRes.value.data.jobs || [];
-        setJobs(list);
-        if (list.length > 0 && !selectedJobId) setSelectedJobId(list[0]._id);
+      const res = await api.get('/jobs', {
+        params: { query: queryText.trim() || undefined, limit: 50 },
+      });
+      const list = res.data.jobs || [];
+      setJobs(list);
+      if (list.length > 0 && (!selectedJobId || !list.some((j: any) => j._id === selectedJobId))) {
+        setSelectedJobId(list[0]._id);
       }
-      if (resumesRes.status === 'fulfilled') {
-        const vers = resumesRes.value.data.versions || [];
-        setVersions(vers);
-        if (vers.length > 0 && !activeVersion) setActiveVersion(vers[0]);
-      }
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || err.message || 'Failed to load job postings.');
+    }
+  };
+
+  const loadVersions = async (queryText = '') => {
+    try {
+      const res = await api.get('/profile/resume-versions', {
+        params: { q: queryText.trim() || undefined, limit: 50 },
+      });
+      const vers = res.data.versions || [];
+      setVersions(vers);
+      setTotalVersionsCount(res.data.totalCount ?? vers.length);
+      if (vers.length > 0 && !activeVersion) setActiveVersion(vers[0]);
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || err.message || 'Failed to load resume versions.');
     }
   };
 
   useEffect(() => {
-    loadData();
+    loadJobs();
+    loadVersions();
   }, []);
 
   const handleGenerateTailored = async () => {
     if (!selectedJobId) return;
     setTailoring(true);
+    setErrorMsg(null);
     try {
-      const res = await api.post('/applications/generate', { jobId: selectedJobId });
-      setGeneratedApp(res.data.application);
-      const resumesRes = await api.get('/profile/resumes');
-      const vers = resumesRes.data.versions || [];
-      setVersions(vers);
-      const matchedVer = vers.find((v: any) => v._id === res.data.application?.tailoredResumeId) || vers[0];
-      if (matchedVer) setActiveVersion(matchedVer);
+      const res = await api.post('/profile/resume-studio/tailor', { jobId: selectedJobId });
+      const createdVersion = res.data.version;
+      await loadVersions(versionSearch);
+      if (createdVersion) setActiveVersion(createdVersion);
     } catch (err: any) {
-      alert(`Tailoring notice: ${err.response?.data?.message || err.message}`);
+      setErrorMsg(err.response?.data?.message || err.message || 'Tailored resume generation failed.');
     } finally {
       setTailoring(false);
     }
@@ -57,8 +67,9 @@ export const ResumeBuilderPage: React.FC = () => {
 
   const handleDownload = async (versionId: string, format: 'pdf' | 'docx') => {
     setDownloadingFormat(format);
+    setErrorMsg(null);
     try {
-      const res = await api.get(`/profile/resume-versions/${versionId}/download`, {
+      const res = await api.get(`/profile/resume-versions/${versionId}/export`, {
         params: { format },
         responseType: 'blob',
       });
@@ -77,7 +88,7 @@ export const ResumeBuilderPage: React.FC = () => {
       a.remove();
       window.URL.revokeObjectURL(url);
     } catch (err: any) {
-      let msg = err.message;
+      let msg = err.message || 'Download failed.';
       if (err.response?.data instanceof Blob) {
         try {
           const text = await err.response.data.text();
@@ -89,14 +100,13 @@ export const ResumeBuilderPage: React.FC = () => {
       } else if (err.response?.data?.message) {
         msg = err.response.data.message;
       }
-      alert(`Download error: ${msg}`);
+      setErrorMsg(`Download error: ${msg}`);
     } finally {
       setDownloadingFormat(null);
     }
   };
 
-  const markdownContent =
-    activeVersion?.formattedMarkdownContent || generatedApp?.tailoredResumeContent || '';
+  const markdownContent = activeVersion?.formattedMarkdownContent || '';
 
   const handleCopy = () => {
     if (markdownContent) {
@@ -117,37 +127,78 @@ export const ResumeBuilderPage: React.FC = () => {
           </span>
         </h2>
         <p className="text-xs text-slate-400 mt-1">
-          Reorders and highlights your verified skills and experience for a target posting, analyzes ATS keyword coverage, and exports professional PDF & DOCX documents.
+          Reorders and highlights your verified skills and experience for a target posting, analyzes ATS keyword coverage, and exports professional PDF & DOCX documents without creating an application draft.
         </p>
       </div>
 
-      {/* Job Selector */}
-      <div className="p-5 rounded-2xl surface-panel bg-[#0f131d] border border-slate-800/80 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="flex-1">
-          <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
-            Target Job Posting
-          </label>
-          <select
-            value={selectedJobId}
-            onChange={(e) => setSelectedJobId(e.target.value)}
-            className="w-full h-10 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg px-3.5 text-xs text-adaptive text-slate-200 focus:outline-none focus:border-blue-500"
+      {errorMsg && (
+        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+          <button type="button" onClick={() => setErrorMsg(null)} className="hover:text-white">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Job Search & Selector */}
+      <div className="p-5 rounded-2xl surface-panel bg-[#0f131d] border border-slate-800/80 space-y-3">
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={jobSearch}
+              onChange={(e) => setJobSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') loadJobs(jobSearch);
+              }}
+              placeholder="Search jobs by title, company, or skill..."
+              className="w-full h-9 pl-9 pr-3 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-xs text-adaptive text-slate-200 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => loadJobs(jobSearch)}
+            className="h-9 px-4 rounded-lg border border-slate-700 hover:bg-slate-800/60 text-xs font-semibold text-adaptive text-slate-200"
           >
-            {jobs.map((job) => (
-              <option key={job._id} value={job._id}>
-                {job.title} — {job.company} ({job.location})
-              </option>
-            ))}
-          </select>
+            Search Jobs
+          </button>
         </div>
 
-        <button
-          onClick={handleGenerateTailored}
-          disabled={tailoring || !selectedJobId}
-          className="h-10 px-5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-60"
-        >
-          <Sparkles className={`w-4 h-4 ${tailoring ? 'animate-spin' : ''}`} />
-          <span>{tailoring ? 'Generating...' : 'Generate Tailored Version'}</span>
-        </button>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="flex-1">
+            <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+              Target Job Posting ({jobs.length} loaded)
+            </label>
+            <select
+              value={selectedJobId}
+              onChange={(e) => setSelectedJobId(e.target.value)}
+              className="w-full h-10 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg px-3.5 text-xs text-adaptive text-slate-200 focus:outline-none focus:border-blue-500"
+            >
+              {jobs.length === 0 ? (
+                <option value="">No jobs found</option>
+              ) : (
+                jobs.map((job) => (
+                  <option key={job._id} value={job._id}>
+                    {job.title} — {job.company} ({job.location})
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
+          <button
+            onClick={handleGenerateTailored}
+            disabled={tailoring || !selectedJobId}
+            className="h-10 px-5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-60"
+          >
+            <Sparkles className={`w-4 h-4 ${tailoring ? 'animate-spin' : ''}`} />
+            <span>{tailoring ? 'Generating...' : 'Generate Tailored Version'}</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -204,10 +255,29 @@ export const ResumeBuilderPage: React.FC = () => {
           {/* Version History */}
           <div className="p-5 rounded-2xl surface-panel bg-[#0f131d] border border-slate-800/80 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Saved Tailored Versions ({versions.length})
+              Saved Tailored Versions ({versions.length} of {totalVersionsCount})
             </h3>
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                value={versionSearch}
+                onChange={(e) => setVersionSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') loadVersions(versionSearch);
+                }}
+                placeholder="Filter versions..."
+                className="flex-1 h-8 px-2.5 surface-subpanel bg-slate-950 border border-slate-800 rounded-lg text-xs text-adaptive text-slate-200 focus:outline-none focus:border-blue-500"
+              />
+              <button
+                type="button"
+                onClick={() => loadVersions(versionSearch)}
+                className="h-8 px-2.5 rounded-lg border border-slate-700 hover:bg-slate-800/60 text-[11px] text-slate-300"
+              >
+                Filter
+              </button>
+            </div>
             {versions.length === 0 ? (
-              <p className="text-xs text-slate-500">No tailored versions created yet.</p>
+              <p className="text-xs text-slate-500">No tailored versions found.</p>
             ) : (
               <div className="space-y-2 max-h-64 overflow-y-auto">
                 {versions.map((v) => (

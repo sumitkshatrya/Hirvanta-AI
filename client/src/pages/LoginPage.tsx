@@ -19,7 +19,17 @@ export const LoginPage: React.FC = () => {
     try {
       const res = await api.post('/auth/login', { email, password });
       setAuth(res.data.user, res.data.token);
-      navigate('/');
+      let nextPath = '/';
+      try {
+        const stored = sessionStorage.getItem('hirvanta_return_to');
+        sessionStorage.removeItem('hirvanta_return_to');
+        if (stored && stored.startsWith('/') && !stored.startsWith('//')) {
+          nextPath = stored;
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
+      navigate(nextPath, { replace: true });
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid email or password');
     } finally {

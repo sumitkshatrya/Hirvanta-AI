@@ -29,6 +29,8 @@ export const MyResumePage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
 
   // Edit form state
@@ -52,14 +54,22 @@ export const MyResumePage: React.FC = () => {
   const [newSkillLevel, setNewSkillLevel] = useState<'beginner' | 'intermediate' | 'advanced' | 'expert'>('intermediate');
 
   const fetchProfile = async () => {
+    setLoadError(null);
     try {
       const res = await api.get('/profile');
       if (res.data?.profile) {
         setProfile(res.data.profile);
         initFormData(res.data.profile);
+      } else {
+        setProfile(null);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to fetch candidate profile:', err);
+      setLoadError(
+        err?.response?.data?.message ||
+          err?.message ||
+          'Could not connect to the backend API to load your profile.'
+      );
     } finally {
       setLoading(false);
     }
@@ -90,20 +100,32 @@ export const MyResumePage: React.FC = () => {
     e.target.value = '';
     if (!file) return;
 
+    setErrorMsg(null);
+    setUploadSuccess(null);
+    setSaveSuccess(null);
+
+    if (!/\.(pdf|docx|doc)$/i.test(file.name)) {
+      setErrorMsg('Please upload a PDF, DOCX, or DOC resume file.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setErrorMsg('Resume file must be 10MB or smaller.');
+      return;
+    }
+
     const body = new FormData();
     body.append('resume', file);
 
     setUploading(true);
-    setUploadSuccess(null);
-    setSaveSuccess(null);
 
     try {
       const res = await api.post('/profile/upload-resume', body, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        headers: { 'Content-Type': undefined },
       });
 
       const extracted = res.data.profile || res.data.extractedProfile;
-      setUploadSuccess('Resume successfully parsed by AI! Review and edit your verified facts below.');
+      setUploadSuccess('Resume successfully parsed! Review and edit your verified facts below.');
+      setLoadError(null);
       if (extracted) {
         setProfile(extracted);
         initFormData(extracted);
@@ -113,7 +135,7 @@ export const MyResumePage: React.FC = () => {
         await fetchProfile();
       }
     } catch (err: any) {
-      alert(`Upload error: ${err.response?.data?.message || err.message}`);
+      setErrorMsg(err.response?.data?.message || err.message || 'Resume upload failed.');
     } finally {
       setUploading(false);
     }
@@ -122,10 +144,15 @@ export const MyResumePage: React.FC = () => {
   const handleSaveProfile = async () => {
     setSaving(true);
     setSaveSuccess(null);
+    setErrorMsg(null);
 
     try {
       const payload = {
         ...formData,
+        workHistory: (formData.workHistory || []).map((w: any) => ({
+          ...w,
+          achievements: (w.achievements || []).map((a: string) => a.trim()).filter(Boolean),
+        })),
         careerGoals: profile?.careerGoals,
         certifications: profile?.certifications,
         yearsOfExperience: Number(formData.yearsOfExperience) || 0,
@@ -148,7 +175,7 @@ export const MyResumePage: React.FC = () => {
       setSaveSuccess('Candidate details and verified facts successfully saved & updated!');
       setTimeout(() => setSaveSuccess(null), 5000);
     } catch (err: any) {
-      alert(`Error saving profile: ${err.response?.data?.message || err.message}`);
+      setErrorMsg(err.response?.data?.message || err.message || 'Error saving profile.');
     } finally {
       setSaving(false);
     }
@@ -245,6 +272,39 @@ export const MyResumePage: React.FC = () => {
     }));
   };
 
+  // Project Helpers
+  const handleAddProject = () => {
+    setFormData((prev: any) => ({
+      ...prev,
+      projects: [
+        {
+          name: '',
+          description: '',
+          role: 'Developer',
+          liveUrl: '',
+          repoUrl: '',
+          technologiesUsed: [],
+        },
+        ...prev.projects,
+      ],
+    }));
+  };
+
+  const handleUpdateProject = (index: number, field: string, value: any) => {
+    setFormData((prev: any) => {
+      const copy = [...prev.projects];
+      copy[index] = { ...copy[index], [field]: value };
+      return { ...prev, projects: copy };
+    });
+  };
+
+  const handleRemoveProject = (index: number) => {
+    setFormData((prev: any) => ({
+      ...prev,
+      projects: prev.projects.filter((_: any, i: number) => i !== index),
+    }));
+  };
+
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-8 max-w-7xl mx-auto">
       {/* Header & Controls */}
@@ -306,6 +366,18 @@ export const MyResumePage: React.FC = () => {
       </div>
 
       {/* Notification Alerts */}
+      {errorMsg && (
+        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center justify-between gap-2 shadow-sm">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span className="font-medium">{errorMsg}</span>
+          </div>
+          <button onClick={() => setErrorMsg(null)} className="text-rose-400 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {uploadSuccess && (
         <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center justify-between gap-2 shadow-sm animate-fade-in">
           <div className="flex items-center gap-2">
@@ -563,6 +635,44 @@ export const MyResumePage: React.FC = () => {
                       className="textarea textarea-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white text-xs rounded-lg border-slate-700"
                     ></textarea>
                   </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label className="block text-slate-400 mb-1 font-semibold">Key Achievements (one per line)</label>
+                      <textarea
+                        value={(work.achievements || []).join('\n')}
+                        onChange={(e) =>
+                          handleUpdateWorkHistory(
+                            idx,
+                            'achievements',
+                            e.target.value.split('\n')
+                          )
+                        }
+                        rows={3}
+                        placeholder="Delivered feature X reducing latency by 30%&#10;Built API Y handling 10k req/day"
+                        className="textarea textarea-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white text-xs rounded-lg border-slate-700"
+                      ></textarea>
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1 font-semibold">Technologies Used (comma separated)</label>
+                      <textarea
+                        value={(work.technologiesUsed || []).join(', ')}
+                        onChange={(e) =>
+                          handleUpdateWorkHistory(
+                            idx,
+                            'technologiesUsed',
+                            e.target.value
+                              .split(',')
+                              .map((s) => s.trim())
+                              .filter(Boolean)
+                          )
+                        }
+                        rows={3}
+                        placeholder="React.js, Node.js, MongoDB, Docker"
+                        className="textarea textarea-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white text-xs rounded-lg border-slate-700"
+                      ></textarea>
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>
@@ -732,6 +842,84 @@ export const MyResumePage: React.FC = () => {
             </div>
           </div>
 
+          {/* Projects Section */}
+          <div className="space-y-4 pt-4 border-t border-slate-800">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4" />
+                <span>Projects ({formData.projects.length})</span>
+              </h4>
+              <button
+                type="button"
+                onClick={handleAddProject}
+                className="btn btn-xs btn-outline border-indigo-500 text-indigo-400 hover:bg-indigo-500/15 rounded-lg gap-1"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add Project</span>
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {formData.projects.map((proj: any, idx: number) => (
+                <div key={idx} className="p-4 rounded-xl surface-subpanel bg-slate-950/80 border border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                    <span className="text-xs font-bold text-adaptive text-white">Project #{idx + 1}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveProject(idx)}
+                      className="text-rose-400 hover:text-rose-300 text-xs flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Remove</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label className="block text-slate-400 mb-1 font-semibold">Project Name</label>
+                      <input
+                        type="text"
+                        value={proj.name || ''}
+                        onChange={(e) => handleUpdateProject(idx, 'name', e.target.value)}
+                        placeholder="e.g. Hirvanta AI"
+                        className="input input-sm input-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 mb-1 font-semibold">Technologies (comma separated)</label>
+                      <input
+                        type="text"
+                        value={(proj.technologiesUsed || []).join(', ')}
+                        onChange={(e) =>
+                          handleUpdateProject(
+                            idx,
+                            'technologiesUsed',
+                            e.target.value
+                              .split(',')
+                              .map((s) => s.trim())
+                              .filter(Boolean)
+                          )
+                        }
+                        placeholder="React.js, TypeScript, Node.js, MongoDB"
+                        className="input input-sm input-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white rounded-lg border-slate-700"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-slate-400 mb-1 font-semibold">Description</label>
+                      <textarea
+                        value={proj.description || ''}
+                        onChange={(e) => handleUpdateProject(idx, 'description', e.target.value)}
+                        rows={2}
+                        placeholder="Summarize what you built and the measurable outcome..."
+                        className="textarea textarea-bordered w-full surface-subpanel bg-slate-900 text-adaptive text-white text-xs rounded-lg border-slate-700"
+                      ></textarea>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           {/* Action Bar Bottom */}
           <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-800">
             <button
@@ -761,6 +949,22 @@ export const MyResumePage: React.FC = () => {
         <>
           {loading ? (
             <div className="p-12 text-center text-slate-500 text-xs">Loading candidate profile...</div>
+          ) : loadError ? (
+            <div className="p-10 text-center text-xs rounded-2xl border border-rose-500/30 bg-rose-500/10 space-y-3">
+              <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
+              <p className="font-semibold text-rose-400">Failed to load candidate profile</p>
+              <p className="text-slate-400 max-w-md mx-auto">{loadError}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  fetchProfile();
+                }}
+                className="btn btn-xs btn-outline border-rose-400/50 text-rose-300 rounded-lg"
+              >
+                Retry
+              </button>
+            </div>
           ) : !profile ? (
             <div className="p-12 text-center text-slate-400 text-xs rounded-2xl border border-slate-800 surface-panel bg-slate-900/30 space-y-3">
               <FileText className="w-8 h-8 text-slate-600 mx-auto" />

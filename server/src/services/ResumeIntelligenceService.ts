@@ -96,6 +96,102 @@ Return ONLY valid JSON matching this exact structure:
   }
 
   /**
+   * Matches a skill/keyword in text using safe token boundaries so short names
+   * (e.g. "Java", "Git", "C", "R", "Go", "AI") never match unrelated substrings
+   * like "JavaScript", "GitHub", "digital", or normal prose words.
+   */
+  public containsKeyword(text: string, keyword: string): boolean {
+    if (!text || !keyword) return false;
+    const clean = keyword.trim();
+    if (!clean) return false;
+    const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(`(^|[^a-zA-Z0-9+#.])${escaped}(?=$|[^a-zA-Z0-9+#.]|\\.(?!\\w))`, 'i');
+    return pattern.test(text);
+  }
+
+  private applyTailoredBulletsToWorkHistory(
+    workHistory: IWorkExperience[],
+    tailoredBullets: Array<{ originalPoint: string; tailoredPoint: string }>
+  ): IWorkExperience[] {
+    if (!workHistory.length || !tailoredBullets.length) return workHistory;
+    const bulletMap = new Map<string, string>();
+    for (const bp of tailoredBullets) {
+      if (bp?.originalPoint?.trim() && bp?.tailoredPoint?.trim()) {
+        bulletMap.set(bp.originalPoint.trim().toLowerCase(), bp.tailoredPoint.trim());
+      }
+    }
+    if (bulletMap.size === 0) return workHistory;
+    return workHistory.map((w) => ({
+      ...w,
+      achievements: (w.achievements || []).map((ach) => {
+        const key = ach.trim().toLowerCase();
+        return bulletMap.get(key) || ach;
+      }),
+    }));
+  }
+
+  public renderTailoredMarkdown(params: {
+    fullName: string;
+    tailoredHeadline: string;
+    email?: string;
+    phone?: string;
+    location?: string;
+    tailoredSummary: string;
+    highlightedSkills: string[];
+    workHistory: IWorkExperience[];
+    education: IEducation[];
+    projects: IProject[];
+    rawTextFallback?: string;
+  }): string {
+    const contactLine = [params.tailoredHeadline, params.email, params.phone, params.location]
+      .filter(Boolean)
+      .join(' | ');
+
+    const experienceSection =
+      params.workHistory.length > 0
+        ? params.workHistory
+            .map(
+              (w) =>
+                `### ${w.role} — ${w.company}\n${w.location ? `${w.location} | ` : ''}${w.startDate} - ${w.current ? 'Present' : w.endDate || ''}\n${(w.achievements || []).map((a) => `- ${a}`).join('\n')}`
+            )
+            .join('\n\n')
+        : (params.rawTextFallback || '').slice(0, 1500);
+
+    const educationSection =
+      params.education.length > 0
+        ? params.education
+            .map(
+              (e) =>
+                `- **${e.degree}**${e.fieldOfStudy ? ` in ${e.fieldOfStudy}` : ''} — ${e.institution} (${e.startDate}${e.endDate ? ` - ${e.endDate}` : ''}${e.grade ? ` | ${e.grade}` : ''})`
+            )
+            .join('\n')
+        : '';
+
+    const projectsSection =
+      params.projects.length > 0
+        ? params.projects
+            .map(
+              (p) =>
+                `- **${p.name}**: ${p.description}${(p.technologiesUsed || []).length ? ` _(${p.technologiesUsed.join(', ')})_` : ''}`
+            )
+            .join('\n')
+        : '';
+
+    return `# ${params.fullName}
+**${contactLine}**
+
+## Professional Summary
+${params.tailoredSummary}
+
+## Verified Core Competencies
+${params.highlightedSkills.join(' • ')}
+
+## Professional Experience
+${experienceSection}
+${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSection ? `\n## Education\n${educationSection}\n` : ''}`;
+  }
+
+  /**
    * Generates a tailored resume version for a specific job strictly preserving verified candidate facts.
    * Never invents employment history, degrees, dates, or skills.
    */
@@ -147,23 +243,32 @@ Output JSON:
     const userPrompt = `Target Job: ${jobTitle}\n\nJob Description:\n${jobDescription.slice(0, 4000)}\n\nVerified Skills: ${verifiedSkills.join(', ')}\n\nCandidate Resume Facts:\n${rawText.slice(0, 8000)}`;
 
     const verifiedSkillSet = new Set(verifiedSkills.map((s) => s.toLowerCase()));
-    const jobTextLower = `${jobTitle} ${jobDescription}`.toLowerCase();
-    const prioritizedVerifiedSkills = [...verifiedSkills].sort((a, b) => {
-      const aInJob = jobTextLower.includes(a.toLowerCase()) ? 1 : 0;
-      const bInJob = jobTextLower.includes(b.toLowerCase()) ? 1 : 0;
-      return bInJob - aInJob;
-    });
+    const jobText = `${jobTitle}\n${jobDescription}\n${jobSkills.join(' ')}`;
+    const matchedVerifiedSkills = verifiedSkills.filter((s) => this.containsKeyword(jobText, s));
+    const remainingVerifiedSkills = verifiedSkills.filter((s) => !this.containsKeyword(jobText, s));
+    const prioritizedVerifiedSkills = [...matchedVerifiedSkills, ...remainingVerifiedSkills];
+    const defaultHighlighted =
+      matchedVerifiedSkills.length >= 6
+        ? matchedVerifiedSkills.slice(0, 12)
+        : matchedVerifiedSkills.length > 0
+        ? [...matchedVerifiedSkills, ...remainingVerifiedSkills.slice(0, Math.min(4, 10 - matchedVerifiedSkills.length))]
+        : prioritizedVerifiedSkills.slice(0, 10);
+
+    const yearsNum = profile?.yearsOfExperience ?? snap.yearsOfExperience ?? 0;
+    const yearsLabel = yearsNum === 1 ? '1 year' : `${yearsNum} years`;
 
     const parsed = await this.aiService.generateJSON(
       systemPrompt,
       userPrompt,
       () => ({
         tailoredHeadline: profile?.headline || snap.headline || jobTitle,
-        tailoredSummary: `${profile?.headline || snap.headline || 'Software Engineer'} with ${profile?.yearsOfExperience ?? snap.yearsOfExperience ?? 0} years of verified experience in ${prioritizedVerifiedSkills.slice(0, 6).join(', ')}.`,
-        highlightedSkills: prioritizedVerifiedSkills.slice(0, 12),
+        tailoredSummary: `${profile?.headline || snap.headline || 'Software Engineer'} with ${yearsLabel} of verified experience in ${defaultHighlighted.slice(0, 6).join(', ')}.`,
+        highlightedSkills: defaultHighlighted,
         tailoredBulletPoints: [],
         changesSummary: [
-          'Reordered verified candidate skills to prioritize job-relevant keywords.',
+          matchedVerifiedSkills.length > 0
+            ? `Prioritized ${matchedVerifiedSkills.length} job-matched verified skills for ATS visibility.`
+            : 'Selected core verified candidate skills for ATS compatibility.',
           `ATS keyword coverage: ${atsAnalysis.atsScore}% (${atsAnalysis.matchedKeywords.length} matched keywords).`,
         ],
       })
@@ -172,7 +277,7 @@ Output JSON:
     const tailoredHeadline = parsed.tailoredHeadline || profile?.headline || snap.headline || jobTitle;
     const tailoredSummary =
       parsed.tailoredSummary ||
-      `${tailoredHeadline} specializing in ${prioritizedVerifiedSkills.slice(0, 5).join(', ')}.`;
+      `${tailoredHeadline} specializing in ${defaultHighlighted.slice(0, 5).join(', ')}.`;
 
     // Enforce factual skill guard: filter AI-returned skills so ONLY verified candidate skills are included
     const aiSkills: unknown[] = Array.isArray(parsed.highlightedSkills) ? parsed.highlightedSkills : [];
@@ -180,56 +285,33 @@ Output JSON:
       (s): s is string => typeof s === 'string' && verifiedSkillSet.has(s.toLowerCase())
     );
     const highlightedSkills =
-      safeHighlightedSkills.length > 0 ? safeHighlightedSkills : prioritizedVerifiedSkills.slice(0, 12);
+      safeHighlightedSkills.length > 0 ? safeHighlightedSkills : defaultHighlighted;
 
-    const bulletPoints = Array.isArray(parsed.tailoredBulletPoints) ? parsed.tailoredBulletPoints : [];
+    const bulletPoints = Array.isArray(parsed.tailoredBulletPoints)
+      ? parsed.tailoredBulletPoints.filter(
+          (bp: any) =>
+            typeof bp?.originalPoint === 'string' &&
+            typeof bp?.tailoredPoint === 'string' &&
+            bp.originalPoint.trim() &&
+            bp.tailoredPoint.trim()
+        )
+      : [];
 
-    const experienceSection =
-      verifiedWork.length > 0
-        ? verifiedWork
-            .map(
-              (w) =>
-                `### ${w.role} — ${w.company}\n${w.location ? `${w.location} | ` : ''}${w.startDate} - ${w.current ? 'Present' : w.endDate || ''}\n${(w.achievements || []).map((a) => `- ${a}`).join('\n')}`
-            )
-            .join('\n\n')
-        : rawText.slice(0, 1500);
+    const tailoredWork = this.applyTailoredBulletsToWorkHistory(verifiedWork, bulletPoints);
 
-    const educationSection =
-      verifiedEdu.length > 0
-        ? verifiedEdu
-            .map(
-              (e) =>
-                `- **${e.degree}**${e.fieldOfStudy ? ` in ${e.fieldOfStudy}` : ''} — ${e.institution} (${e.startDate}${e.endDate ? ` - ${e.endDate}` : ''})`
-            )
-            .join('\n')
-        : '';
-
-    const projectsSection =
-      verifiedProjects.length > 0
-        ? verifiedProjects
-            .map(
-              (p) =>
-                `- **${p.name}**: ${p.description}${(p.technologiesUsed || []).length ? ` _(${p.technologiesUsed.join(', ')})_` : ''}`
-            )
-            .join('\n')
-        : '';
-
-    const contactLine = [tailoredHeadline, verifiedEmail, verifiedPhone, verifiedLocation]
-      .filter(Boolean)
-      .join(' | ');
-
-    const markdown = `# ${verifiedName}
-**${contactLine}**
-
-## Professional Summary
-${tailoredSummary}
-
-## Verified Core Competencies
-${highlightedSkills.join(' • ')}
-
-## Professional Experience
-${experienceSection}
-${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSection ? `\n## Education\n${educationSection}\n` : ''}`;
+    const markdown = this.renderTailoredMarkdown({
+      fullName: verifiedName,
+      tailoredHeadline,
+      email: verifiedEmail,
+      phone: verifiedPhone,
+      location: verifiedLocation,
+      tailoredSummary,
+      highlightedSkills,
+      workHistory: tailoredWork,
+      education: verifiedEdu,
+      projects: verifiedProjects,
+      rawTextFallback: rawText,
+    });
 
     const version = await ResumeVersion.create({
       userId,
@@ -259,7 +341,7 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
         email: verifiedEmail,
         phone: verifiedPhone,
         location: verifiedLocation,
-        workHistory: verifiedWork,
+        workHistory: tailoredWork,
         education: verifiedEdu,
         projects: verifiedProjects,
       });
@@ -288,7 +370,8 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
     qualityScore: number;
     qualityFeedback: string[];
   } {
-    const combinedResume = `${resumeText} ${verifiedSkills.join(' ')}`.toLowerCase();
+    const combinedResume = `${resumeText}\n${verifiedSkills.join(', ')}`;
+    const verifiedLower = new Set(verifiedSkills.map((s) => s.toLowerCase()));
     const extractedFromJob = this.extractKeywordsFromJD(jobDescription);
     const allTargetKeywords = Array.from(
       new Set([...jobSkills, ...extractedFromJob].map((k) => k.trim()).filter(Boolean))
@@ -298,8 +381,7 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
     const missingKeywords: string[] = [];
 
     for (const kw of allTargetKeywords) {
-      const lower = kw.toLowerCase();
-      if (combinedResume.includes(lower)) {
+      if (verifiedLower.has(kw.toLowerCase()) || this.containsKeyword(combinedResume, kw)) {
         matchedKeywords.push(kw);
       } else {
         missingKeywords.push(kw);
@@ -336,13 +418,19 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
 
   private extractKeywordsFromJD(jd: string): string[] {
     const knownTech = [
-      'React', 'React.js', 'Next.js', 'TypeScript', 'JavaScript', 'Node.js', 'Express.js',
-      'MongoDB', 'PostgreSQL', 'MySQL', 'Redis', 'Docker', 'Kubernetes', 'AWS', 'GCP',
-      'GraphQL', 'REST API', 'Tailwind CSS', 'HTML', 'CSS', 'Java', 'Python', 'Git', 'CI/CD',
-      'Microservices', 'Playwright', 'BullMQ',
+      'React', 'React.js', 'Next.js', 'Vue.js', 'Angular', 'TypeScript', 'JavaScript',
+      'Node.js', 'Express.js', 'NestJS', 'FastAPI', 'Django', 'Flask', 'Spring Boot',
+      'MongoDB', 'Mongoose', 'PostgreSQL', 'MySQL', 'Prisma', 'Redis', 'Elasticsearch',
+      'Docker', 'Kubernetes', 'Terraform', 'AWS', 'GCP', 'Azure', 'Linux', 'Nginx',
+      'GraphQL', 'REST API', 'REST APIs', 'WebSockets', 'Socket.IO', 'Microservices',
+      'Tailwind CSS', 'Bootstrap', 'Redux', 'Vite', 'HTML', 'CSS', 'SCSS',
+      'Java', 'Python', 'Go', 'Rust', 'C++', 'C#', '.NET',
+      'Git', 'GitHub', 'CI/CD', 'GitHub Actions', 'Jest', 'Vitest', 'Playwright', 'Cypress',
+      'BullMQ', 'Kafka', 'RabbitMQ', 'Zod', 'Electron', 'JWT', 'OAuth', 'RBAC',
+      'OpenAI', 'Gemini', 'LangChain', 'RAG', 'LLM', 'AI Agents', 'Prompt Engineering',
+      'Firebase', 'Supabase', 'Vercel', 'Render', 'Stripe', 'Razorpay',
     ];
-    const lower = (jd || '').toLowerCase();
-    return knownTech.filter((t) => lower.includes(t.toLowerCase()));
+    return knownTech.filter((t) => this.containsKeyword(jd || '', t));
   }
 
   /**
@@ -374,6 +462,13 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
     fs.writeFileSync(docxPath, docxBuffer);
 
     return { pdfPath, docxPath, pdfBuffer, docxBuffer };
+  }
+
+  public applyTailoredBullets(
+    workHistory: IWorkExperience[],
+    tailoredBullets: Array<{ originalPoint: string; tailoredPoint: string }> = []
+  ): IWorkExperience[] {
+    return this.applyTailoredBulletsToWorkHistory(workHistory, tailoredBullets);
   }
 
   public async buildPdfBuffer(
@@ -627,14 +722,16 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
   public heuristicExtraction(rawText: string): ParsedProfileOutput {
     // 0. Normalize and pre-process text
     let text = rawText
+      // Re-join hyphenated wrapped words across line breaks (e.g. "automa-\ntion" -> "automation")
+      .replace(/([a-zA-Z]{2,})-\s*\r?\n\s*([a-z]{2,})/g, '$1$2')
       // Fix concatenated words with Month (e.g. EducationOct -> Education Oct, MCAAug -> MCA Aug)
       .replace(/([a-zA-Z])(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/gi, '$1 $2')
       // Fix concatenated words with 4-digit year (e.g. System2026 -> System 2026)
       .replace(/([a-zA-Z])((?:19|20)\d\d)\b/g, '$1 $2')
       // Fix year concatenated with following letters (e.g. 2026MERN -> 2026 MERN)
       .replace(/((?:19|20)\d\d)([a-zA-Z])/g, '$1 $2')
-      // Normalize bullet lines
-      .replace(/\n\s*•\s*\n/g, '\n• ')
+      // Normalize standalone bullet lines (keep content on same line)
+      .replace(/\r?\n\s*[•●▪◦]\s*\r?\n\s*/g, '\n• ')
       .replace(/[–—]/g, '-');
 
     const rawLines = text.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -702,7 +799,7 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
     }
 
     // 3. Location, Country, and Headline
-    let country = 'India';
+    let country = '';
     let currentLocation = '';
     let headline = '';
 
@@ -793,7 +890,7 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
     }
 
     // 4. Years of Experience
-    let yearsOfExperience = 1;
+    let yearsOfExperience = 0;
     const expMatch = text.match(/(\d+(?:\.\d+)?)\+?\s*(?:years?|yrs?)(?:\s+of)?\s+experience/i);
     if (expMatch) {
       yearsOfExperience = parseFloat(expMatch[1]);
@@ -816,11 +913,11 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
             company: currentExp.company,
             role: currentExp.role || 'Software Developer',
             location: currentExp.location || currentLocation,
-            startDate: currentExp.startDate || '2021-01',
+            startDate: currentExp.startDate || '',
             endDate: currentExp.endDate || 'Present',
-            current: currentExp.current ?? true,
-            description: currentExp.description || `Developed scalable web applications and software solutions at ${currentExp.company}.`,
-            achievements: currentExp.achievements && currentExp.achievements.length > 0 ? currentExp.achievements : ['Built high-performance full-stack web applications'],
+            current: currentExp.current ?? false,
+            description: currentExp.description || '',
+            achievements: currentExp.achievements || [],
             technologiesUsed: currentExp.technologiesUsed || [],
           });
         }
@@ -874,13 +971,17 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
           startDate: rawStart,
           endDate: isCurrent ? 'Present' : rawEnd,
           current: isCurrent,
-          description: `Developed scalable web applications and software solutions at ${comp || 'the company'}.`,
+          description: '',
           achievements: [],
           technologiesUsed: [],
         };
       } else if (currentExp) {
-        if (/^technologies\s*:/i.test(line)) {
-          const techList = line.replace(/^technologies\s*:/i, '').split(/[,•|]/).map((t) => t.trim()).filter(Boolean);
+        if (/^(?:technologies|tech\s*stack|stack|tools)\s*:/i.test(line)) {
+          const techList = line
+            .replace(/^(?:technologies|tech\s*stack|stack|tools)\s*:/i, '')
+            .split(/[,•|]/)
+            .map((t) => t.trim())
+            .filter(Boolean);
           currentExp.technologiesUsed = techList;
         } else if (line.startsWith('•') || line.startsWith('-') || line.startsWith('*')) {
           const bullet = line.replace(/^[•*\-\s]+/, '').trim();
@@ -897,11 +998,11 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
         company: currentExp.company,
         role: currentExp.role || 'Software Developer',
         location: currentExp.location || currentLocation,
-        startDate: currentExp.startDate || '2021-01',
+        startDate: currentExp.startDate || '',
         endDate: currentExp.endDate || 'Present',
-        current: currentExp.current ?? true,
-        description: currentExp.description || `Developed scalable web applications and software solutions at ${currentExp.company}.`,
-        achievements: currentExp.achievements && currentExp.achievements.length > 0 ? currentExp.achievements : ['Built high-performance full-stack web applications'],
+        current: currentExp.current ?? false,
+        description: currentExp.description || '',
+        achievements: currentExp.achievements || [],
         technologiesUsed: currentExp.technologiesUsed || [],
       });
     }
@@ -910,20 +1011,41 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
     const projects: IProject[] = [];
     const projLines = sections.projects;
     let currentProj: Partial<IProject> | null = null;
+    const actionVerbStart =
+      /^(?:built|developed|designed|implemented|integrated|delivered|engineered|added|optimized|architected|created|led|managed|improved|reduced|automated|deployed|configured|refactored|maintained|collaborated|streamlined|migrated|enhanced|fixed|tested|conducted|enabled|established|secured|supported|achieved|increased|launched|scaled|wrote|used|utilized|handled|processed)\b/i;
+
+    const cleanTechLine = (raw: string): string[] => {
+      const stripped = raw
+        .replace(/(?:live|github|demo|repo|source|code|website|link)\s*[↗→]/gi, '')
+        .replace(/\b(?:live|github|demo|repo|website)\b\s*$/gi, '')
+        .replace(/[↗→]/g, '');
+      return stripped
+        .split('|')
+        .map((t) =>
+          t
+            .replace(/(?:live|github|demo|repo|source|code|website)\s*$/gi, '')
+            .trim()
+        )
+        .filter((t) => t.length >= 1 && !/^(?:live|github|demo|repo|code|source|website|link)$/i.test(t));
+    };
 
     for (let i = 0; i < projLines.length; i++) {
       const line = projLines[i];
+      const cleanedLine = line.replace(/^[•*\-\s]+/, '').trim();
+      const nextLine = i + 1 < projLines.length ? projLines[i + 1] : '';
+      const nextLineIsTechStack = (nextLine.match(/\|/g) || []).length >= 2;
+      const startsWithBullet = line.startsWith('•') || line.startsWith('-');
+      const startsWithActionVerb = actionVerbStart.test(cleanedLine);
 
       const isNewProj =
-        (line.startsWith('•') || line.startsWith('-')) &&
-        !line.toLowerCase().startsWith('• built') &&
-        !line.toLowerCase().startsWith('• developed') &&
-        !line.toLowerCase().startsWith('• designed') &&
-        !line.toLowerCase().startsWith('• implemented') &&
-        !line.toLowerCase().startsWith('• integrated') &&
-        !line.toLowerCase().startsWith('• delivered');
+        nextLineIsTechStack ||
+        (startsWithBullet &&
+          !startsWithActionVerb &&
+          cleanedLine.length >= 3 &&
+          cleanedLine.length <= 90 &&
+          !/[.;]$/.test(cleanedLine));
 
-      if (isNewProj) {
+      if (isNewProj && cleanedLine.length >= 2) {
         if (currentProj && currentProj.name) {
           projects.push({
             name: currentProj.name,
@@ -935,13 +1057,11 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
           });
         }
 
-        let projName = line.replace(/^[•*\-\s]+/, '').trim();
-        projName = projName.replace(/\s*(?:19|20)\d\d$/g, '').trim();
+        const projName = cleanedLine.replace(/\s*(?:19|20)\d\d$/g, '').trim();
 
         let techStack: string[] = [];
-        if (i + 1 < projLines.length && projLines[i + 1].includes('|')) {
-          const techLine = projLines[i + 1].replace(/live\s*↗/gi, '').trim();
-          techStack = techLine.split('|').map((t) => t.trim()).filter(Boolean);
+        if (nextLineIsTechStack || (nextLine && nextLine.includes('|'))) {
+          techStack = cleanTechLine(nextLine);
           i++; // consumed tech line
         }
 
@@ -954,12 +1074,11 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
           technologiesUsed: techStack,
         };
       } else if (currentProj) {
-        const cleanBullet = line.replace(/^[•*\-\s]+/, '').trim();
-        if (cleanBullet.length > 5) {
+        if (cleanedLine.length > 3) {
           if (!currentProj.description) {
-            currentProj.description = cleanBullet;
+            currentProj.description = cleanedLine;
           } else {
-            currentProj.description += ' ' + cleanBullet;
+            currentProj.description += ' ' + cleanedLine;
           }
         }
       }
@@ -975,7 +1094,7 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
       });
     }
 
-    // 7. Skills Parsing (Multi-line Category blocks)
+    // 7. Skills Parsing (supports both "Category: item1, item2" and plain comma/pipe lists)
     const skills: ISkill[] = [];
     const addedSkills = new Set<string>();
     const skillLines = sections.skills;
@@ -987,6 +1106,8 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
         categoryBlocks.push({ category: colonMatch[1].trim(), content: colonMatch[2].trim() });
       } else if (categoryBlocks.length > 0) {
         categoryBlocks[categoryBlocks.length - 1].content += ' ' + line.trim();
+      } else {
+        categoryBlocks.push({ category: 'Technical', content: line.trim() });
       }
     }
 
@@ -994,14 +1115,14 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
       const cleanContent = block.content.replace(/\(.*?\)/g, '');
       const items = cleanContent.split(/[,•|]/).map((s) => s.trim()).filter(Boolean);
       for (const item of items) {
-        let cleanItem = item.replace(/^[•*\-\s]+/, '').replace(/[:]+$/, '').trim();
+        const cleanItem = item.replace(/^[•*\-\s]+/, '').replace(/[:]+$/, '').trim();
         if (cleanItem.length >= 2 && cleanItem.length <= 40 && !addedSkills.has(cleanItem.toLowerCase())) {
           addedSkills.add(cleanItem.toLowerCase());
           skills.push({
             name: cleanItem,
             category: block.category,
-            level: 'advanced',
-            yearsOfExperience: yearsOfExperience >= 1 ? yearsOfExperience : 1,
+            level: 'intermediate',
+            ...(yearsOfExperience >= 1 ? { yearsOfExperience } : {}),
           });
         }
       }
@@ -1051,16 +1172,16 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
             fieldOfStudy: field,
             startDate: rawStart,
             endDate: rawEnd,
-            grade: 'First Class',
+            grade: '',
           });
         } else if (isInst) {
           // Format B & C: Multi-line (e.g. "University of Texas at Austin\nBachelor of Science in Computer Science\n2015 - 2019 | 3.9 GPA")
           const inst = line.replace(/^[•*\-\s]+/, '').trim();
           let deg = 'Bachelor of Science';
           let field = 'Computer Science';
-          let startDate = '2019';
-          let endDate = '2023';
-          let grade = 'First Class';
+          let startDate = '';
+          let endDate = '';
+          let grade = '';
 
           if (i + 1 < eduLines.length && !eduLines[i + 1].match(dateRangeRegex) && !eduLines[i + 1].startsWith('•')) {
             const degLine = eduLines[i + 1].trim();
@@ -1145,15 +1266,13 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
       ])
     ).slice(0, 35);
 
-    const lowerResume = (params.resumeText || '').toLowerCase();
     const candidateLower = new Set(params.candidateSkills.map((s) => s.toLowerCase()));
 
     const matchedKeywords: string[] = [];
     const missingKeywords: string[] = [];
 
     for (const kw of jdKeywords) {
-      const k = kw.toLowerCase();
-      if (candidateLower.has(k) || lowerResume.includes(k)) {
+      if (candidateLower.has(kw.toLowerCase()) || this.containsKeyword(params.resumeText || '', kw)) {
         matchedKeywords.push(kw);
       } else {
         missingKeywords.push(kw);
@@ -1162,7 +1281,7 @@ ${projectsSection ? `\n## Key Projects\n${projectsSection}\n` : ''}${educationSe
 
     const reqLower = (params.requiredSkills || []).map((s) => s.trim()).filter(Boolean);
     const missingSkills = reqLower.filter(
-      (req) => !candidateLower.has(req.toLowerCase()) && !lowerResume.includes(req.toLowerCase())
+      (req) => !candidateLower.has(req.toLowerCase()) && !this.containsKeyword(params.resumeText || '', req)
     );
 
     const keywordMatchRate =
