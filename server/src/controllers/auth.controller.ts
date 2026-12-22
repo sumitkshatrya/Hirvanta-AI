@@ -1,3 +1,4 @@
+import { checkGmail } from '../services/IntegrationHealth';
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -183,7 +184,7 @@ export class AuthController {
       if (account) {
         res.json({
           success: true,
-          connected: true,
+          ...(await checkGmail(account)),
           email: account.emailAddress,
           lastSyncedAt: account.lastSyncedAt || null,
         });
@@ -211,19 +212,8 @@ export class AuthController {
         return;
       }
 
-      const { emailAddress } = await GoogleOAuthService.getInstance().handleCallback(code, decoded.userId);
-      const origins = (config.corsOrigin || 'http://localhost:3000')
-        .split(',')
-        .map((o) => o.trim().replace(/\/+$/, ''))
-        .filter((o) => o && o !== '*');
-      const preferredOrigin =
-        process.env.FRONTEND_URL?.trim().replace(/\/+$/, '') ||
-        process.env.RENDER_EXTERNAL_URL?.trim().replace(/\/+$/, '') ||
-        (config.env === 'production'
-          ? origins.find((o) => !/localhost|127\.0\.0\.1/i.test(o)) || origins[0]
-          : origins[0]) ||
-        'http://localhost:3000';
-      const redirectUrl = `${preferredOrigin}/integrations?google=connected&email=${encodeURIComponent(emailAddress)}`;
+      await GoogleOAuthService.getInstance().handleCallback(code, decoded.userId);
+      const redirectUrl = config.frontendUrl + '/integrations?google=connected';
       res.redirect(redirectUrl);
     } catch (err: any) {
       logger.error(`Google OAuth callback error: ${err.message}`);

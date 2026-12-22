@@ -87,7 +87,7 @@ export class AutonomousHunterService {
     this.stats.nextRunAt = new Date(Date.now() + this.intervalMs);
     logger.info(`[AUTOPILOT] Registering durable distributed scheduler (Interval: ${this.intervalMs / 1000}s)`);
 
-    // Persist durable scheduler state and register queue job
+    // The API timer owns recurring cycles. Retire schedules created by older releases.
     if (mongoose.connection.readyState === 1) {
       SchedulerState.findOneAndUpdate(
         { schedulerKey: this.schedulerKey },
@@ -101,18 +101,12 @@ export class AutonomousHunterService {
         { upsert: true }
       ).catch((err) => logger.debug(`SchedulerState persist notice: ${err.message}`));
 
-      QueueService.getInstance()
-        .scheduleRecurringJob(
-          QUEUE_NAMES.JOB_DISCOVERY,
-          'autonomous-autopilot-cycle',
-          { autopilotCycle: true },
-          this.intervalMs,
-          'autopilot:global-cycle'
-        )
-        .catch((err) => logger.debug(`Queue schedule notice: ${err.message}`));
+      const queue = QueueService.getInstance();
+      queue.waitUntilReady()
+        .then(() => queue.removeRecurringJob(QUEUE_NAMES.JOB_DISCOVERY, 'autopilot:global-cycle'))
+        .catch((err) => logger.warn(`Schedule cleanup failed: ${err.message}`));
     }
 
-    // Distributed lease-guarded fallback tick for monolithic single-process hosts (e.g. Render free tier without separate worker)
     setTimeout(() => {
       if (this.isRunning) {
         this.executeAutonomousCycle().catch((err) => {
@@ -146,8 +140,6 @@ export class AutonomousHunterService {
             isRunning: false,
             nextRunAt: null,
             currentTask: null,
-            leaseOwner: null,
-            leaseExpiresAt: null,
           },
         }
       ).catch(() => {});
@@ -185,7 +177,7 @@ export class AutonomousHunterService {
   }
 
   private async acquireGlobalLease(): Promise<boolean> {
-    if (mongoose.connection.readyState !== 1) return true;
+    if (mongoose.connection.readyState !== 1) return false;
     const now = new Date();
     const leaseDurationMs = Math.max(this.intervalMs - 15000, 2 * 60 * 1000);
     const leaseExpiresAt = new Date(Date.now() + leaseDurationMs);
@@ -193,11 +185,9 @@ export class AutonomousHunterService {
     const acquired = await SchedulerState.findOneAndUpdate(
       {
         schedulerKey: this.schedulerKey,
-        $or: [
-          { leaseExpiresAt: null },
-          { leaseExpiresAt: { $exists: false } },
-          { leaseExpiresAt: { $lt: now } },
-          { leaseOwner: this.instanceId },
+        $and: [
+          { $or: [{ lastRunAt: null }, { lastRunAt: { $lte: new Date(now.getTime() - this.intervalMs + 1000) } }] },
+          { $or: [{ leaseExpiresAt: null }, { leaseExpiresAt: { $lt: now } }] },
         ],
       },
       {
@@ -282,6 +272,13 @@ export class AutonomousHunterService {
       }
       this.isCycleInProgress = true;
     }
+
+    const renewal = targetUserId ? undefined : setInterval(() => {
+      SchedulerState.updateOne(
+        { schedulerKey: this.schedulerKey, leaseOwner: this.instanceId },
+        { $set: { leaseExpiresAt: new Date(Date.now() + 120000) } }
+      ).catch((err) => logger.warn(`Lease renewal failed: ${err.message}`));
+    }, 30000);
 
     this.stats.lastRunAt = new Date();
     this.stats.totalCyclesExecuted += 1;
@@ -561,6 +558,7 @@ export class AutonomousHunterService {
       logger.error(`Error during autonomous hunting cycle execution: ${cycleErr.message}`);
       this.stats.lastError = cycleErr.message;
     } finally {
+      clearInterval(renewal);
       if (targetUserId) {
         this.activeUserCycles.delete(targetUserId);
       } else {

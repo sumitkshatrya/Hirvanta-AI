@@ -5,7 +5,7 @@ services:
     plan: free
     region: oregon
     branch: main
-    buildCommand: npm install --include=dev && PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers npx playwright install chromium && npm run build
+    buildCommand: npm ci --include=dev && PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers npx playwright install chromium && npm run build
     startCommand: npm start
     healthCheckPath: /health
     autoDeploy: true
@@ -30,13 +30,19 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: CORS_ORIGIN
-        sync: false
-      - key: REDIS_URL
-        sync: false
+      # Same-origin frontend, CORS and OAuth use RENDER_EXTERNAL_URL automatically.
+      # This single-service blueprint runs manual cycles in the API process.
+      - key: AUTOPILOT_EXECUTION
+        value: inline
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_WEBHOOK_VERIFY_TOKEN
         sync: false
       - key: SMTP_USER
         sync: false

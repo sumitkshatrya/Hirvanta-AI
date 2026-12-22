@@ -7,6 +7,7 @@ import { WhatsAppAccount } from '../models/WhatsAppAccount';
 import { CandidateProfile } from '../models/CandidateProfile';
 import { WhatsAppBusinessService } from '../services/WhatsAppBusinessService';
 import { config } from '../config';
+import { checkWhatsApp } from '../services/IntegrationHealth';
 import { encrypt } from '../utils/crypto';
 
 const ConfigureWhatsAppSchema = z.object({
@@ -20,8 +21,19 @@ const waService = new WhatsAppBusinessService();
 
 export class WhatsAppController {
   public static async getAccount(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const account = await WhatsAppAccount.findOne({ userId: req.userId }).select('-accessTokenEncrypted');
-    res.json({ success: true, account });
+    const account = await WhatsAppAccount.findOne({ userId: req.userId });
+    const health = await checkWhatsApp(account);
+    res.json({
+      success: true,
+      health,
+      account: account ? {
+        phoneNumberId: account.phoneNumberId, wabaId: account.wabaId,
+        businessPhoneNumber: account.businessPhoneNumber, isVerified: health.connected,
+        isActive: account.isActive, approvedTemplates: account.approvedTemplates,
+        dailyQuota: account.dailyQuota, messagesSentToday: account.messagesSentToday,
+        lastVerifiedAt: account.lastVerifiedAt,
+      } : null,
+    });
   }
 
   public static async configureAccount(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -122,7 +134,9 @@ export class WhatsAppController {
     const result = await waService.sendTemplateMessage(req.userId!, {
       recipientPhone: targetPhone,
       templateName: templateName || 'hello_world',
-      parameters: [{ type: 'text', text: 'Hirvanta AI live verification check' }],
+      parameters: !templateName || templateName === 'hello_world'
+        ? []
+        : [{ type: 'text', text: 'Hirvanta AI live verification check' }],
     });
 
     res.status(result.success ? 200 : 400).json({

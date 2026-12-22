@@ -68,7 +68,7 @@ export const IntegrationsPage: React.FC = () => {
             Integrations & Connectors
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Verified runtime status across job boards, Gmail OAuth, SMTP, Meta WhatsApp Cloud API, AI providers, and BullMQ queues.
+            Connection and configuration status for job boards, Gmail OAuth, SMTP, Meta WhatsApp Cloud API, AI providers, and BullMQ queues.
           </p>
         </div>
 
@@ -110,9 +110,9 @@ export const IntegrationsPage: React.FC = () => {
           <p className="text-[11px] text-slate-400">
             {services?.gmailOAuth?.connected
               ? `Signed in as ${services.gmailOAuth.email}`
-              : services?.gmailOAuth?.configured
+              : services?.gmailOAuth?.problem || (services?.gmailOAuth?.configured
               ? 'OAuth credentials detected. Authorize your mailbox.'
-              : 'Missing GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET.'}
+              : 'Missing GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET.')}
           </p>
           {!services?.gmailOAuth?.connected && (
             <button
@@ -136,11 +136,11 @@ export const IntegrationsPage: React.FC = () => {
                   : 'bg-slate-800 text-slate-400 border-slate-700'
               }`}
             >
-              {services?.smtp?.connected ? 'Verified' : 'Unconfigured'}
+              {services?.smtp?.connected ? 'Verified' : services?.smtp?.envConfiguredOnly ? 'Server configured' : 'Unconfigured'}
             </span>
           </div>
           <p className="text-[11px] text-slate-400">
-            {services?.smtp?.connected ? `Active: ${services.smtp.email}` : 'Configure verified SMTP in Email Center.'}
+            {services?.smtp?.connected ? `Active: ${services.smtp.email}` : services?.smtp?.envConfiguredOnly ? 'Server SMTP is configured. Personal SMTP is optional.' : 'Configure verified SMTP in Email Center.'}
           </p>
         </div>
 
@@ -159,8 +159,8 @@ export const IntegrationsPage: React.FC = () => {
           </div>
           <p className="text-[11px] text-slate-400">
             {services?.whatsapp?.connected
-              ? `Number: ${services.whatsapp.businessPhoneNumber}`
-              : 'Configure Meta Phone Number ID & token in WhatsApp Center.'}
+              ? services.whatsapp.businessPhoneNumber || 'Server phone number verified'
+              : services?.whatsapp?.problem || 'Configure Meta Phone Number ID & token in WhatsApp Center.'}
           </p>
         </div>
 
@@ -174,7 +174,7 @@ export const IntegrationsPage: React.FC = () => {
                   : 'bg-amber-500/10 text-amber-400 border-amber-500/25'
               }`}
             >
-              {services?.aiEngine?.connected ? 'Active' : 'Missing Key'}
+              {services?.aiEngine?.connected ? 'Configured' : 'Missing Key'}
             </span>
           </div>
           <p className="text-[11px] text-slate-400 font-mono">

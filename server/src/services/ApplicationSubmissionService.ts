@@ -595,6 +595,7 @@ export class PlaywrightBrowserAdapter implements ISubmissionAdapter {
     }
 
     let browser: Browser | null = null;
+    let submissionStarted = false;
     try {
       browser = await launchAutomationBrowser();
       const context = await browser.newContext({
@@ -615,7 +616,7 @@ export class PlaywrightBrowserAdapter implements ISubmissionAdapter {
         }
       })();
       page.on('response', async (res) => {
-        if (res.request().method() === 'POST' && res.status() >= 200 && res.status() < 500) {
+        if (submissionStarted && res.request().method() === 'POST' && res.status() >= 200 && res.status() < 500) {
           const resUrl = res.url().toLowerCase();
           const isAnalytics =
             /google-analytics|googletagmanager|doubleclick|segment\.io|sentry\.io|mixpanel|amplitude|hotjar|facebook\.com\/tr/i.test(
@@ -735,6 +736,8 @@ export class PlaywrightBrowserAdapter implements ISubmissionAdapter {
         };
       }
 
+      const originalUrl = page.url();
+      submissionStarted = true;
       logs.push(logEntry('info', 'submit_click', 'Submitting verified application form...'));
       await Promise.all([
         page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {}),
@@ -751,6 +754,7 @@ export class PlaywrightBrowserAdapter implements ISubmissionAdapter {
         return {
           success: false,
           requiresManualHandoff: true,
+          uncertainOutcome: true,
           handoffReason: postSubmitBlocker.reason,
           failureReason: postSubmitBlocker.reason,
           logs,
@@ -758,34 +762,31 @@ export class PlaywrightBrowserAdapter implements ISubmissionAdapter {
       }
 
       // Verify genuine submission confirmation
-      const postUrl = page.url().toLowerCase();
+      const postUrl = new URL(page.url());
       const postText = (await page.locator('body').innerText().catch(() => '')).toLowerCase();
 
       const hasConfirmationText =
         /thank you for applying|application (?:has been )?(?:received|submitted)|we(?:'ve| have) received your application|application confirmation|successfully applied/i.test(
           postText
         );
-      const hasConfirmationUrl = /thank|confirm|success|submitted/i.test(postUrl);
-      const hasJsonSuccess =
-        lastPostStatus !== undefined &&
-        lastPostStatus >= 200 &&
-        lastPostStatus < 300 &&
-        Boolean(lastPostBody) &&
-        /confirmationid|applicationid|"success"\s*:\s*true|submitted|received/i.test(lastPostBody);
-
-      if (hasConfirmationText || hasConfirmationUrl || hasJsonSuccess) {
-        // Extract real confirmation/reference ID from response JSON or confirmation page if provided by employer
-        let realConfirmationId: string | undefined;
-        try {
-          if (lastPostBody && lastPostBody.trim().startsWith('{')) {
-            const parsedJson = JSON.parse(lastPostBody);
-            realConfirmationId =
-              parsedJson.confirmationId || parsedJson.applicationId || parsedJson.id || parsedJson.reference;
-          }
-        } catch {
-          // Not JSON
+      const hasConfirmationUrl = postUrl.pathname !== new URL(originalUrl).pathname &&
+        /\/(thank[-_]?you|confirmation|success|submitted)(?:\/|$)/i.test(postUrl.pathname);
+      let realConfirmationId: string | undefined;
+      let hasJsonSuccess = false;
+      let rejected = lastPostStatus !== undefined && lastPostStatus >= 400;
+      try {
+        const body = JSON.parse(lastPostBody);
+        rejected ||= body?.success === false || body?.ok === false || Boolean(body?.error);
+        if (!rejected && lastPostStatus && lastPostStatus >= 200 && lastPostStatus < 300) {
+          const id = body?.confirmationId || body?.applicationId || body?.reference;
+          if (typeof id === 'string' || typeof id === 'number') realConfirmationId = String(id);
+          hasJsonSuccess = Boolean(realConfirmationId) || (body?.success === true && Boolean(body.id));
         }
+      } catch {
+        // HTML confirmations are verified against the rendered page below.
+      }
 
+      if (!rejected && (hasConfirmationText || hasConfirmationUrl || hasJsonSuccess)) {
         if (!realConfirmationId) {
           const refMatch = postText.match(/(?:reference|confirmation|application)\s*(?:id|number|#|:)\s*([a-z0-9-]{4,32})/i);
           if (refMatch) realConfirmationId = refMatch[1].toUpperCase();
@@ -797,16 +798,13 @@ export class PlaywrightBrowserAdapter implements ISubmissionAdapter {
         const screenshotPath = path.join(screenshotDir, `app-${application._id.toString()}.png`);
         await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => {});
 
-        const finalConfirmation = realConfirmationId || `HTTP-${lastPostStatus || 200}-VERIFIED`;
-        logs.push(
-          logEntry('info', 'verified_confirmation', `Employer confirmation verified (${finalConfirmation}).`)
-        );
+        logs.push(logEntry('info', 'verified_confirmation', 'Employer confirmation verified.'));
 
         return {
           success: true,
-          confirmationId: finalConfirmation,
+          confirmationId: realConfirmationId,
           submittedAt: new Date(),
-          httpStatus: lastPostStatus || 200,
+          httpStatus: lastPostStatus,
           verified: true,
           evidenceType: hasJsonSuccess ? 'json_response' : 'dom_confirmation',
           screenshotUrl: screenshotPath,
@@ -833,6 +831,7 @@ export class PlaywrightBrowserAdapter implements ISubmissionAdapter {
       return {
         success: false,
         requiresManualHandoff: true,
+        uncertainOutcome: submissionStarted,
         handoffReason: `Playwright automation error: ${err.message}`,
         failureReason: `Playwright submission error: ${err.message}`,
         logs,
@@ -843,6 +842,15 @@ export class PlaywrightBrowserAdapter implements ISubmissionAdapter {
       }
     }
   }
+}
+
+function unconfirmedApiSubmission(provider: string, logs: IExecutionLogEntry[], status?: number): SubmissionReceipt {
+  const reason = provider + ' did not confirm receipt. Check the employer portal before retrying.';
+  logs.push(logEntry('warn', 'unconfirmed_api_submission', reason));
+  return {
+    success: false, verified: false, requiresManualHandoff: true, uncertainOutcome: true,
+    httpStatus: status, handoffReason: reason, failureReason: reason, logs,
+  };
 }
 
 /**
@@ -898,11 +906,15 @@ export class GreenhouseSubmissionAdapter implements ISubmissionAdapter {
         const authHeader = `Basic ${Buffer.from(`${apiKey}:`).toString('base64')}`;
         const res = await axios.post(endpoint, form, {
           headers: { Authorization: authHeader },
+          maxRedirects: 0,
           timeout: 15000,
         });
 
-        const confirmationId = res.data?.id ? String(res.data.id) : `GH-HTTP-${res.status}`;
-        logs.push(logEntry('info', 'greenhouse_api_ok', `Greenhouse API accepted application (${confirmationId})`));
+        if (res.data?.success === false || res.data?.error || (!res.data?.id && !res.data?.success)) {
+          return unconfirmedApiSubmission('Greenhouse', logs, res.status);
+        }
+        const confirmationId = res.data.id ? String(res.data.id) : undefined;
+        logs.push(logEntry('info', 'greenhouse_api_ok', 'Greenhouse API accepted application.'));
 
         return {
           success: true,
@@ -915,8 +927,7 @@ export class GreenhouseSubmissionAdapter implements ISubmissionAdapter {
           logs,
         };
       } catch (err: any) {
-        const msg = err.response?.data?.error || err.message;
-        logs.push(logEntry('warn', 'greenhouse_api_fallback', `Greenhouse API error (${msg}); falling back to Playwright form adapter.`));
+        return unconfirmedApiSubmission('Greenhouse', logs, err.response?.status);
       }
     }
 
@@ -970,7 +981,7 @@ export class LeverSubmissionAdapter implements ISubmissionAdapter {
           form.append('resume', new Blob([buf], { type: 'application/pdf' }), 'resume.pdf');
         }
 
-        const res = await axios.post(endpoint, form, { timeout: 15000 });
+        const res = await axios.post(endpoint, form, { timeout: 15000, maxRedirects: 0 });
         if (res.data?.ok && res.data?.applicationId) {
           logs.push(logEntry('info', 'lever_api_ok', `Lever API confirmed applicationId: ${res.data.applicationId}`));
           return {
@@ -984,8 +995,9 @@ export class LeverSubmissionAdapter implements ISubmissionAdapter {
             logs,
           };
         }
+        return unconfirmedApiSubmission('Lever', logs, res.status);
       } catch (err: any) {
-        logs.push(logEntry('warn', 'lever_api_fallback', `Lever API notice (${err.message}); delegating to Playwright browser adapter.`));
+        return unconfirmedApiSubmission('Lever', logs, err.response?.status);
       }
     }
 
@@ -1447,7 +1459,7 @@ export class ApplicationSubmissionService {
 
     if (receipt.success && receipt.verified) {
       const submittedAt = receipt.submittedAt || new Date();
-      const confirmationId = receipt.confirmationId || `VERIFIED-${Date.now()}`;
+      const confirmationId = receipt.confirmationId;
       application.status = 'applied';
       application.failureReason = undefined;
       application.handoffReason = undefined;

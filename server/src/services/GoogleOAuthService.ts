@@ -74,8 +74,11 @@ export class GoogleOAuthService {
       throw new Error('Missing user state in Google OAuth callback.');
     }
 
-    const accessTokenEncrypted = tokens.access_token ? encrypt(tokens.access_token) : undefined;
-    const refreshTokenEncrypted = tokens.refresh_token ? encrypt(tokens.refresh_token) : undefined;
+    if (!tokens.access_token || !tokens.refresh_token) {
+      throw new Error('Google did not grant offline access. Reconnect Gmail and grant the requested permissions.');
+    }
+    const accessTokenEncrypted = encrypt(tokens.access_token);
+    const refreshTokenEncrypted = encrypt(tokens.refresh_token);
     const tokenExpiresAt = tokens.expiry_date ? new Date(tokens.expiry_date) : undefined;
 
     // Upsert into EmailAccount collection scoped strictly to stateUserId
@@ -106,7 +109,7 @@ export class GoogleOAuthService {
   /**
    * Creates an authorized OAuth2 client from saved EmailAccount document
    */
-  public async getAuthenticatedClient(account: IEmailAccountDocument) {
+  public clientFromAccount(account: IEmailAccountDocument) {
     const oauth2Client = this.getOAuth2Client();
 
     if (!account.accessTokenEncrypted) {
@@ -122,6 +125,12 @@ export class GoogleOAuthService {
       expiry_date: account.tokenExpiresAt ? account.tokenExpiresAt.getTime() : undefined,
     });
 
+    return oauth2Client;
+  }
+
+  public async getAuthenticatedClient(account: IEmailAccountDocument) {
+    const oauth2Client = this.clientFromAccount(account);
+    const refreshToken = oauth2Client.credentials.refresh_token;
     // Handle token refresh if token expired or about to expire in 5 minutes
     if (account.tokenExpiresAt && account.tokenExpiresAt.getTime() < Date.now() + 5 * 60 * 1000) {
       if (refreshToken) {

@@ -73,14 +73,14 @@ export class AIService {
     const promptText = `${systemPrompt}\n\nIMPORTANT: You MUST respond ONLY with a single valid JSON object. Do not include markdown code block syntax (like \`\`\`json).\n\nUser request:\n${userPrompt}`;
     for (const model of this.getGeminiModelsToTry()) {
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.ai.geminiApiKey}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
         const response = await axios.post(
           url,
           {
             contents: [{ role: 'user', parts: [{ text: promptText }] }],
             generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
           },
-          { timeout: config.ai.timeoutMs || 15000 }
+          { headers: { 'x-goog-api-key': config.ai.geminiApiKey }, timeout: config.ai.timeoutMs || 15000, maxRedirects: 0 }
         );
 
         const rawText = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -131,14 +131,14 @@ export class AIService {
     }
     for (const model of this.getGeminiModelsToTry()) {
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.ai.geminiApiKey}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
         const response = await axios.post(
           url,
           {
             contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
             generationConfig: { temperature: 0.2 },
           },
-          { timeout: config.ai.timeoutMs || 15000 }
+          { headers: { 'x-goog-api-key': config.ai.geminiApiKey }, timeout: config.ai.timeoutMs || 15000, maxRedirects: 0 }
         );
 
         const text = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -244,13 +244,13 @@ export class AIService {
       (!this.geminiQuotaExceededUntil || Date.now() > this.geminiQuotaExceededUntil)
     ) {
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${config.ai.geminiApiKey}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent`;
         const response = await axios.post(
           url,
           {
             content: { parts: [{ text: text.slice(0, 8000) }] },
           },
-          { timeout: 8000 }
+          { headers: { 'x-goog-api-key': config.ai.geminiApiKey }, timeout: 8000, maxRedirects: 0 }
         );
         return response.data?.embedding?.values || null;
       } catch (err: any) {

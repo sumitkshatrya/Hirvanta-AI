@@ -5,6 +5,7 @@ import { AutomationSettings } from '../models/AutomationSettings';
 import { EmailAccount } from '../models/EmailAccount';
 import { WhatsAppAccount } from '../models/WhatsAppAccount';
 import { ConnectorConfiguration } from '../models/ConnectorConfiguration';
+import { checkGmail, checkWhatsApp } from '../services/IntegrationHealth';
 import { Job } from '../models/Job';
 import { User } from '../models/User';
 import { QueueService } from '../services/QueueService';
@@ -188,9 +189,9 @@ export class SettingsController {
   public static async getIntegrationsHealth(req: AuthenticatedRequest, res: Response): Promise<void> {
     const [emailAccounts, whatsappAccount, queueHealth, jobCounts, connectorConfigs] = await Promise.all([
       EmailAccount.find({ userId: req.userId }).select(
-        '-smtpConfig.auth.passEncrypted -accessTokenEncrypted -refreshTokenEncrypted'
+        'provider emailAddress isActive isVerified accessTokenEncrypted refreshTokenEncrypted tokenExpiresAt lastSyncedAt'
       ),
-      WhatsAppAccount.findOne({ userId: req.userId }).select('-accessTokenEncrypted'),
+      WhatsAppAccount.findOne({ userId: req.userId }),
       QueueService.getInstance().getBackendHealth(),
       Job.aggregate([
         {
@@ -217,6 +218,7 @@ export class SettingsController {
 
     const gmailAccount = emailAccounts.find((a) => a.provider === 'gmail' && a.isActive && a.isVerified);
     const smtpAccount = emailAccounts.find((a) => a.provider === 'smtp' && a.isActive && a.isVerified);
+    const [gmailHealth, metaHealth] = await Promise.all([checkGmail(gmailAccount), checkWhatsApp(whatsappAccount)]);
     const envSmtpConfigured = Boolean(config.email.smtpUser && config.email.smtpPass);
     const envWhatsappConfigured = Boolean(config.whatsapp.accessToken && config.whatsapp.phoneNumberId);
     const aiConfigured =
@@ -289,7 +291,7 @@ export class SettingsController {
       services: {
         gmailOAuth: {
           configured: Boolean(config.google.clientId && config.google.clientSecret),
-          connected: Boolean(gmailAccount),
+          ...gmailHealth,
           email: gmailAccount?.emailAddress || null,
           lastSyncedAt: gmailAccount?.lastSyncedAt || null,
         },
@@ -297,11 +299,11 @@ export class SettingsController {
           configured: envSmtpConfigured || Boolean(smtpAccount),
           connected: Boolean(smtpAccount?.isVerified),
           envConfiguredOnly: envSmtpConfigured && !smtpAccount,
-          email: smtpAccount?.emailAddress || (envSmtpConfigured ? config.email.smtpUser : null),
+          email: smtpAccount?.emailAddress || null,
         },
         whatsapp: {
           configured: envWhatsappConfigured || Boolean(whatsappAccount),
-          connected: Boolean(whatsappAccount?.isVerified && whatsappAccount?.isActive),
+          ...metaHealth,
           phoneNumberId: whatsappAccount?.phoneNumberId || null,
           businessPhoneNumber: whatsappAccount?.businessPhoneNumber || null,
         },

@@ -97,62 +97,28 @@ export class WhatsAppBusinessService {
     try {
       const url = `${config.whatsapp.apiEndpoint}/${encodeURIComponent(phoneId)}/messages`;
       
-      let response;
-      try {
-        // Attempt 1: Try sending with requested template
-        response = await axios.post(
-          url,
-          {
-            messaging_product: 'whatsapp',
-            to: cleanPhone,
-            type: 'template',
-            template: {
-              name: payload.templateName,
-              language: { code: payload.languageCode || 'en_US' },
-              components: [
-                {
-                  type: 'body',
-                  parameters: payload.parameters,
-                },
-              ],
-            },
+      const response = await axios.post(
+        url,
+        {
+          messaging_product: 'whatsapp',
+          to: cleanPhone,
+          type: 'template',
+          template: {
+            name: payload.templateName,
+            language: { code: payload.languageCode || 'en_US' },
+            ...(payload.parameters.length ? {
+              components: [{ type: 'body', parameters: payload.parameters }],
+            } : {}),
           },
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-            timeout: 10000,
-          }
-        );
-      } catch (templateErr: any) {
-        const errData = templateErr.response?.data?.error;
-        // If template doesn't exist or is not approved, fallback to Meta's universal pre-approved 'hello_world' template
-        if (errData?.message?.includes('Template name does not exist') || errData?.code === 100 || errData?.code === 132000) {
-          logger.info(`[WHATSAPP] Template '${payload.templateName}' not pre-approved on Meta. Falling back to universal test template 'hello_world'...`);
-          response = await axios.post(
-            url,
-            {
-              messaging_product: 'whatsapp',
-              to: cleanPhone,
-              type: 'template',
-              template: {
-                name: 'hello_world',
-                language: { code: 'en_US' },
-              },
-            },
-            {
-              headers: {
-                Authorization: `Bearer ${token}`,
-                'Content-Type': 'application/json',
-              },
-              timeout: 10000,
-            }
-          );
-        } else {
-          throw templateErr;
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          timeout: 10000,
         }
-      }
+      );
 
       const messageId = response.data?.messages?.[0]?.id;
       if (!messageId) {
@@ -165,7 +131,7 @@ export class WhatsAppBusinessService {
         await account.save();
       }
 
-      logger.info(`[WHATSAPP] Live Meta WhatsApp message delivered to +${cleanPhone}! (ID: ${messageId})`);
+      logger.info(`[WHATSAPP] Meta accepted a WhatsApp message for +${cleanPhone}! (ID: ${messageId})`);
       return { success: true, messageId };
     } catch (err: any) {
       const errObj = err.response?.data?.error;

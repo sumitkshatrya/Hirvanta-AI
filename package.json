@@ -13,7 +13,7 @@
     "build:shared": "node ./node_modules/typescript/bin/tsc --project shared/tsconfig.json",
     "build:server": "node ./node_modules/typescript/bin/tsc --project server/tsconfig.json",
     "build:workers": "node ./node_modules/typescript/bin/tsc --project workers/tsconfig.json",
-    "build:client": "node ./node_modules/vite/bin/vite.js build --config client/vite.config.ts client",
+    "build:client": "node ./node_modules/typescript/bin/tsc --noEmit -p client && node ./node_modules/vite/bin/vite.js build --config client/vite.config.ts client",
     "build": "npm run build:shared && npm run build:server && npm run build:workers && npm run build:client",
     "start": "node server/dist/index.js",
     "dev": "node ./node_modules/concurrently/dist/bin/concurrently.js -k -n \"server,workers,client\" -c \"blue,green,magenta\" \"npm run dev:server\" \"npm run dev:workers\" \"npm run dev:client\"",
