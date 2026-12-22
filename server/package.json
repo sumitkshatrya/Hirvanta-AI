@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@hirvanta/shared": "*",
+    "@types/html-to-text": "^9.0.4",
     "@types/pdfkit": "^0.17.7",
     "axios": "^1.7.9",
     "bcryptjs": "^2.4.3",
@@ -42,6 +43,7 @@
     "google-auth-library": "^9.15.1",
     "googleapis": "^144.0.0",
     "helmet": "^8.0.0",
+    "html-to-text": "^9.0.5",
     "ioredis": "^6.1.1",
     "jsonwebtoken": "^9.0.2",
     "mammoth": "^1.9.0",
