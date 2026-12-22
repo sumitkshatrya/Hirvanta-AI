@@ -1,3 +1,4 @@
+import { formatDescription } from './jobDescription';
 import axios from 'axios';
 import mongoose from 'mongoose';
 import { Job, IJobDocument } from '../models/Job';
@@ -273,7 +274,7 @@ export class JobDiscoveryService {
       }
 
       return response.data.jobs.map((item: any): RawJobPayload => {
-        const description = item.description || '';
+        const description = formatDescription(item.description);
         const skills = Array.isArray(item.tags) && item.tags.length > 0 ? item.tags : this.extractSkillsHeuristic(description);
 
         return {
@@ -332,7 +333,7 @@ export class JobDiscoveryService {
 
       return selected.map((item: any): RawJobPayload => {
         const rawDesc = item.descriptionPlain || item.descriptionHtml || '';
-        const description = rawDesc.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || `${item.title} at ${companyDisplayName}`;
+        const description = formatDescription(rawDesc) || `${item.title} at ${companyDisplayName}`;
         const loc = item.location || (item.isRemote ? 'Remote' : 'Unspecified');
         const workplaceType: WorkplaceType = item.isRemote || /remote/i.test(loc) ? 'remote' : 'hybrid';
 
@@ -410,7 +411,7 @@ export class JobDiscoveryService {
           workplaceType,
           employmentType: /intern/i.test(item.title || '') ? 'internship' : 'full_time',
           experienceLevel: this.determineExperienceLevel(item.title || ''),
-          description: `${item.title} (${item.department || 'Engineering'}) at ${companyDisplayName} — ${loc}`,
+          description: formatDescription(item.description || item.descriptionHtml) || `${item.title} (${item.department || 'Engineering'}) at ${companyDisplayName} — ${loc}`,
           requirements: [],
           skillsRequired: this.extractSkillsHeuristic(item.title || ''),
           benefits: [],
@@ -464,7 +465,7 @@ export class JobDiscoveryService {
 
       return selectedJobs.map((item: any): RawJobPayload => {
         const rawContent = item.content || item.notes || '';
-        const cleanContent = rawContent.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        const cleanContent = formatDescription(rawContent);
         const description = cleanContent || `${item.title} opportunity at ${companyDisplayName}. Visit application link for full requirements.`;
         const loc = item.location?.name || 'San Francisco, CA / Remote';
         const isRemote = loc.toLowerCase().includes('remote') || loc.toLowerCase().includes('worldwide');
@@ -528,8 +529,13 @@ export class JobDiscoveryService {
       const companyDisplayName = company.charAt(0).toUpperCase() + company.slice(1);
 
       return selectedJobs.map((item: any): RawJobPayload => {
-        const rawDesc = item.descriptionPlain || item.description || '';
-        const cleanDesc = rawDesc.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        const rawDesc = [
+          item.description || item.descriptionPlain,
+          ...(item.lists || []).map((list: { text: string; content: string }) =>
+            [list.text, list.content].filter(Boolean).join('\n')),
+          item.additional || item.additionalPlain,
+        ].filter(Boolean).join('\n\n');
+        const cleanDesc = formatDescription(rawDesc);
         const description = cleanDesc || `${item.text} opportunity at ${companyDisplayName}. Visit the official application link for comprehensive responsibilities and qualifications.`;
         const loc = item.categories?.location || 'New York, NY / Remote';
 
@@ -593,7 +599,7 @@ export class JobDiscoveryService {
       });
 
       return devJobs.slice(0, 25).map((item: any): RawJobPayload => {
-        const description = (item.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        const description = formatDescription(item.description);
         const skills = Array.isArray(item.tags) ? item.tags : this.extractSkillsHeuristic(description);
 
         return {
@@ -635,7 +641,7 @@ export class JobDiscoveryService {
       }
 
       return response.data.jobs.map((item: any): RawJobPayload => {
-        const description = (item.jobDescription || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        const description = formatDescription(item.jobDescription);
         const skills = this.extractSkillsHeuristic(item.jobTitle + ' ' + description);
 
         return {
@@ -696,7 +702,7 @@ export class JobDiscoveryService {
       });
 
       return devJobs.slice(0, 25).map((item: any): RawJobPayload => {
-        const description = (item.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        const description = formatDescription(item.description);
         const skills = Array.isArray(item.tags) ? item.tags : this.extractSkillsHeuristic(description);
 
         return {
@@ -766,7 +772,7 @@ export class JobDiscoveryService {
         }
 
         const rawDesc = descMatch ? (descMatch[1] || descMatch[2] || '') : '';
-        const cleanDesc = rawDesc.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        const cleanDesc = formatDescription(rawDesc);
         const appUrl = linkMatch ? linkMatch[1].trim() : 'https://weworkremotely.com';
 
         return {
@@ -1073,7 +1079,7 @@ export class JobDiscoveryService {
 
       return techJobs.map((item: any): RawJobPayload => {
         const loc = (item.locationRestrictions || ['Worldwide Remote']).join(', ');
-        const cleanDesc = (item.description || item.excerpt || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        const cleanDesc = formatDescription(item.description || item.excerpt);
         const applicationUrl = item.applicationLink || `https://himalayas.app/companies/${item.companySlug}/jobs`;
         const contactEmail = extractBestContactEmail(cleanDesc);
         const contactPhone = extractVerifiedPhone(cleanDesc);
@@ -1095,7 +1101,7 @@ export class JobDiscoveryService {
           salaryMin: item.minSalary || undefined,
           salaryMax: item.maxSalary || undefined,
           salaryCurrency: item.currency || 'USD',
-          description: cleanDesc.slice(0, 800) || `${item.title} at ${item.companyName}`,
+          description: cleanDesc || `${item.title} at ${item.companyName}`,
           requirements: [
             'Proficiency in modern programming languages and distributed system architectures.',
             'Experience collaborating asynchronously in high-autonomy startup teams.',
@@ -1147,13 +1153,7 @@ export class JobDiscoveryService {
         const text = c.comment_text || '';
         if (!text || text.length < 50) continue;
 
-        const cleanText = text
-          .replace(/<[^>]*>/g, ' ')
-          .replace(/&#x27;/g, "'")
-          .replace(/&amp;/g, '&')
-          .replace(/&gt;/g, '>')
-          .replace(/\s+/g, ' ')
-          .trim();
+        const cleanText = formatDescription(text);
 
         const firstLine = cleanText.split(/\. |\n|<p>/)[0] || '';
         const parts = firstLine.split('|').map((p: string) => p.trim());
@@ -1199,7 +1199,7 @@ export class JobDiscoveryService {
           workplaceType: isRemote ? 'remote' : 'hybrid',
           employmentType: 'full_time',
           experienceLevel: this.determineExperienceLevel(role),
-          description: cleanText.slice(0, 1000),
+          description: cleanText,
           requirements: [
             'Demonstrated ability building robust distributed software systems.',
             'Comfortable collaborating directly with founding engineering teams in high-growth startups.',
@@ -1324,7 +1324,7 @@ export class JobDiscoveryService {
                   // Keep rawUrl fallback
                 }
               }
-              const desc = String(item.description || item.title).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+              const desc = formatDescription(String(item.description || item.title));
               results.push({
                 sourceId: hashString(`${rawUrl}:${item.title}:${applyUrl}`),
                 source: 'career_page',
@@ -1335,7 +1335,7 @@ export class JobDiscoveryService {
                 workplaceType: item.jobLocationType === 'TELECOMMUTE' || /remote/i.test(String(loc)) ? 'remote' : 'hybrid',
                 employmentType: /intern/i.test(String(item.employmentType || item.title)) ? 'internship' : 'full_time',
                 experienceLevel: this.determineExperienceLevel(String(item.title)),
-                description: desc.slice(0, 2000),
+                description: desc,
                 requirements: this.extractBulletPoints(desc),
                 skillsRequired: this.extractSkillsHeuristic(`${item.title} ${desc}`),
                 benefits: [],
@@ -1496,6 +1496,7 @@ export class JobDiscoveryService {
       .select('_id source sourceId duplicateHash applicationUrl description experienceRequirement')
       .lean();
 
+    const descriptions = new Map(existingDocs.map(d => [d.applicationUrl, d.description || '']));
     const existingByHash = new Set(existingDocs.map((d) => d.duplicateHash));
     const existingByUrl = new Set(existingDocs.map((d) => d.applicationUrl));
     const existingBySourceId = new Set(existingDocs.map((d) => `${d.source}:${d.sourceId}`));
@@ -1550,10 +1551,15 @@ export class JobDiscoveryService {
         existingBySourceId.has(`${payload.source}:${payload.sourceId}`);
 
       if (alreadyExists) {
+        const previous = descriptions.get(payload.applicationUrl);
+        const refresh = previous !== undefined && payload.description &&
+          (payload.description.length > previous.length ||
+           (payload.description.includes('\n') && !previous.includes('\n') &&
+            payload.description.replace(/\s/g, '') === previous.replace(/\s/g, '')));
         updated++;
         ops.push({
           updateOne: {
-            filter: {
+            filter: refresh ? { applicationUrl: payload.applicationUrl } : {
               $or: [
                 { duplicateHash },
                 { applicationUrl: payload.applicationUrl },
@@ -1562,6 +1568,7 @@ export class JobDiscoveryService {
             },
             update: {
               $set: {
+                ...(refresh ? { description: payload.description } : {}),
                 lastVerifiedAt: now,
                 listingStatus: 'active',
                 isExpired: false,
