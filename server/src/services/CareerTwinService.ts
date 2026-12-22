@@ -148,7 +148,7 @@ export class CareerTwinService {
     for (let i = 0; i < (profile.education || []).length; i++) {
       const ed = profile.education[i];
       if (!ed?.institution && !ed?.degree) continue;
-      const key = `edu_${this.normalizeKey(`${ed.institution}_${ed.degree}_${i}`)}`;
+      const key = `edu_${this.normalizeKey(`${ed.institution}_${ed.degree}`)}`;
       seeds.push({
         category: 'education',
         factKey: key,
@@ -170,7 +170,7 @@ export class CareerTwinService {
     for (let i = 0; i < (profile.projects || []).length; i++) {
       const p = profile.projects[i];
       if (!p?.name) continue;
-      const key = `proj_${this.normalizeKey(`${p.name}_${i}`)}`;
+      const key = `proj_${this.normalizeKey(p.name)}`;
       seeds.push({
         category: 'project',
         factKey: key,
@@ -191,7 +191,7 @@ export class CareerTwinService {
     for (let i = 0; i < (profile.certifications || []).length; i++) {
       const c = profile.certifications![i];
       if (!c?.name) continue;
-      const key = `cert_${this.normalizeKey(`${c.name}_${i}`)}`;
+      const key = `cert_${this.normalizeKey(c.name)}`;
       seeds.push({
         category: 'certification',
         factKey: key,
@@ -671,15 +671,20 @@ export class CareerTwinService {
       }
     }
 
-    const corpusLower = verifiedCorpusParts.join(' \n ').toLowerCase();
+    const corpus = verifiedCorpusParts.join(' \n ');
     const verifiedOnlySkills: string[] = [];
     const blockedClaims: string[] = [];
+
+    const hasToken = (text: string, token: string): boolean => {
+      const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(^|[^a-zA-Z0-9+#.])${escaped}(?=$|[^a-zA-Z0-9+#.]|\\.(?!\\w))`, 'i').test(text);
+    };
 
     for (const skill of proposedSkills) {
       const clean = skill.trim();
       const lower = clean.toLowerCase();
       if (!clean) continue;
-      if (verifiedSkillSet.has(lower) || corpusLower.includes(lower)) {
+      if (verifiedSkillSet.has(lower) || hasToken(corpus, clean)) {
         verifiedOnlySkills.push(clean);
       } else {
         blockedClaims.push(clean);

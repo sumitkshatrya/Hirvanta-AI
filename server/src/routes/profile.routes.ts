@@ -10,11 +10,13 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    if (
-      file.mimetype === 'application/pdf' ||
-      file.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
-      file.mimetype === 'application/msword'
-    ) {
+    const allowedMimes = new Set([
+      'application/pdf',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/msword',
+    ]);
+    const hasAllowedExt = /\.(pdf|docx|doc)$/i.test(file.originalname || '');
+    if (allowedMimes.has(file.mimetype) || (file.mimetype === 'application/octet-stream' && hasAllowedExt)) {
       cb(null, true);
     } else {
       cb(new Error('Only PDF and DOCX files are allowed'));
@@ -34,6 +36,7 @@ router.get('/resume-versions', asyncHandler(ProfileController.listResumeVersions
 router.get('/resume-versions/compare', asyncHandler(ProfileController.compareResumeVersions));
 router.get('/resume-versions/:id/download', asyncHandler(ProfileController.downloadResumeVersion));
 router.get('/resume-versions/:id/export', asyncHandler(ProfileController.downloadResumeVersion));
+router.delete('/resume-versions/:id', asyncHandler(ProfileController.deleteResumeVersion));
 router.post('/resume-studio/analyze', asyncHandler(ProfileController.analyzeResumeStudio));
 router.post('/resume-studio/tailor', asyncHandler(ProfileController.tailorResumeStudio));
 router.get('/documents/history', asyncHandler(ProfileController.getDocumentHistory));

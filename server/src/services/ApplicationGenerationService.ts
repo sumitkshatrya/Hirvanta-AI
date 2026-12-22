@@ -4,6 +4,7 @@ import { IJobDocument } from '../models/Job';
 import { Application, IApplicationDocument } from '../models/Application';
 import { ApprovedSnapshot } from '../models/ApprovedSnapshot';
 import { Resume } from '../models/Resume';
+import { ResumeVersion } from '../models/ResumeVersion';
 import { ResumeIntelligenceService } from './ResumeIntelligenceService';
 import { AIService } from './AIService';
 import { IApplicationAnswer, IApplicationPackage, SubmissionMethod } from '@hirvanta/shared';
@@ -39,14 +40,21 @@ export class ApplicationGenerationService {
     let tailoredResumeContent = undefined;
 
     if (baseResume) {
-      const version = await this.resumeService.tailorResumeForJob(
-        profile.userId.toString(),
-        baseResume,
-        job.title,
-        job.description,
-        job._id.toString(),
-        job.skillsRequired || []
-      );
+      const existingVersion = await ResumeVersion.findOne({
+        userId: profile.userId,
+        jobId: job._id,
+      }).sort({ createdAt: -1 });
+
+      const version =
+        existingVersion ||
+        (await this.resumeService.tailorResumeForJob(
+          profile.userId.toString(),
+          baseResume,
+          job.title,
+          job.description,
+          job._id.toString(),
+          job.skillsRequired || []
+        ));
       tailoredResumeVersionId = version._id;
       tailoredResumeContent = version.formattedMarkdownContent;
     }

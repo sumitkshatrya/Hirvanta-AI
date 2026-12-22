@@ -24,6 +24,14 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && typeof window !== 'undefined') {
       // Don't auto-redirect on login or register checks
       if (!window.location.pathname.includes('/login') && !window.location.pathname.includes('/register')) {
+        const currentPath = `${window.location.pathname}${window.location.search}`;
+        if (currentPath && currentPath !== '/' && currentPath !== '/login' && currentPath !== '/register') {
+          try {
+            sessionStorage.setItem('hirvanta_return_to', currentPath);
+          } catch {
+            // Ignore storage restrictions
+          }
+        }
         localStorage.removeItem('hirvanta_token');
         localStorage.removeItem('hirvanta_user');
         window.dispatchEvent(new CustomEvent('hirvanta:unauthorized'));

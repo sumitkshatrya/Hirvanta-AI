@@ -11,6 +11,23 @@ async function getConfig() {
   });
 }
 
+async function clearSession() {
+  return new Promise((resolve) => {
+    chrome.storage.local.remove(['authToken', 'userEmail'], () => resolve());
+  });
+}
+
+async function parseErrorMessage(resp) {
+  const errText = await resp.text().catch(() => resp.statusText);
+  try {
+    const parsed = JSON.parse(errText);
+    if (parsed?.message) return parsed.message;
+  } catch {
+    // Plain text fallback
+  }
+  return errText || resp.statusText || 'Request failed';
+}
+
 async function apiRequest(path, options = {}) {
   const { apiBaseUrl, authToken } = await getConfig();
   const headers = {
@@ -25,8 +42,12 @@ async function apiRequest(path, options = {}) {
     headers,
   });
   if (!resp.ok) {
-    const errText = await resp.text().catch(() => resp.statusText);
-    throw new Error(`API ${resp.status}: ${errText}`);
+    const message = await parseErrorMessage(resp);
+    if (resp.status === 401) {
+      await clearSession();
+      throw new Error(`Session expired — please sign in again (${message})`);
+    }
+    throw new Error(`API ${resp.status}: ${message}`);
   }
   return resp.json();
 }
@@ -64,9 +85,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'HIRVANTA_LOGOUT') {
-    chrome.storage.local.remove(['authToken', 'userEmail'], () => {
-      sendResponse({ ok: true });
-    });
+    clearSession().then(() => sendResponse({ ok: true }));
     return true;
   }
 
@@ -81,12 +100,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     (async () => {
       try {
         const { apiBaseUrl, authToken } = await getConfig();
-        if (!authToken) throw new Error('Not authenticated');
+        if (!authToken) throw new Error('Not authenticated — please sign in again.');
         const resp = await fetch(
           `${apiBaseUrl}/profile/resume-versions/${encodeURIComponent(message.versionId)}/export?format=pdf`,
           { headers: { Authorization: `Bearer ${authToken}` } }
         );
-        if (!resp.ok) throw new Error(`Resume PDF fetch failed (${resp.status})`);
+        if (!resp.ok) {
+          const messageText = await parseErrorMessage(resp);
+          if (resp.status === 401) {
+            await clearSession();
+            throw new Error(`Session expired — please sign in again (${messageText})`);
+          }
+          throw new Error(`Resume PDF fetch failed (${resp.status}): ${messageText}`);
+        }
         const buf = await resp.arrayBuffer();
         const bytes = Array.from(new Uint8Array(buf));
         sendResponse({ ok: true, bytes, filename: `tailored-resume-${message.versionId}.pdf` });

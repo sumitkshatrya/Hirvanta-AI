@@ -10,14 +10,17 @@
   }
 
   function detectVerificationChallenge() {
-    const html = document.body ? document.body.innerHTML.toLowerCase() : '';
-    const hasCaptchaIframe = Boolean(
-      document.querySelector('iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare.com"]')
+    const hasCaptchaEl = Boolean(
+      document.querySelector(
+        'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare.com"], .g-recaptcha, .h-captcha, .cf-turnstile'
+      )
     );
     const hasOtpInput = Boolean(
-      document.querySelector('input[autocomplete="one-time-code"], input[name*="otp" i], input[name*="verification_code" i]')
+      document.querySelector(
+        'input[autocomplete="one-time-code"], input[name*="otp" i], input[name*="verification_code" i]'
+      )
     );
-    if (hasCaptchaIframe || html.includes('g-recaptcha') || html.includes('h-captcha')) {
+    if (hasCaptchaEl) {
       return { blocked: true, reason: 'CAPTCHA challenge detected — user must solve manually (never bypassed).' };
     }
     if (hasOtpInput) {
@@ -28,7 +31,30 @@
 
   function setInputValue(el, value) {
     if (!el || value === undefined || value === null) return false;
-    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const tag = (el.tagName || '').toUpperCase();
+    const type = (el.type || '').toLowerCase();
+
+    // Never overwrite radio/checkbox `value` attribute with free text
+    if (type === 'radio' || type === 'checkbox' || type === 'file') {
+      return false;
+    }
+
+    if (tag === 'SELECT') {
+      const target = String(value).trim().toLowerCase();
+      const option = Array.from(el.options || []).find(
+        (opt) =>
+          (opt.textContent || '').trim().toLowerCase() === target ||
+          (opt.value || '').trim().toLowerCase() === target ||
+          (opt.textContent || '').trim().toLowerCase().includes(target)
+      );
+      if (!option) return false;
+      el.value = option.value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+
+    const proto = tag === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
     if (descriptor && descriptor.set) {
       descriptor.set.call(el, String(value));
@@ -38,6 +64,29 @@
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
+  }
+
+  function findResumeFileInput() {
+    const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
+    if (inputs.length === 0) return null;
+
+    const describe = (el) =>
+      [el.id, el.name, el.getAttribute('aria-label'), el.getAttribute('data-field')]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+    const resumeMatch = inputs.find((el) => {
+      const desc = describe(el);
+      const label = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+      const combined = `${desc} ${(label?.textContent || '').toLowerCase()}`;
+      return /\b(resume|cv)\b/.test(combined);
+    });
+    if (resumeMatch) return resumeMatch;
+
+    // Otherwise prefer any file input that isn't explicitly a cover letter upload
+    const nonCover = inputs.find((el) => !/cover/.test(describe(el)));
+    return nonCover || null;
   }
 
   function mapAndFillForm(autofill, screeningAnswers = []) {
@@ -51,11 +100,11 @@
 
     if (provider === 'greenhouse') {
       const ghMap = [
-        ['#first_name, input[name="job_application[first_name]"]', autofill.firstName, 'First Name'],
-        ['#last_name, input[name="job_application[last_name]"]', autofill.lastName, 'Last Name'],
-        ['#email, input[name="job_application[email]"]', autofill.email, 'Email'],
-        ['#phone, input[name="job_application[phone]"]', autofill.phone, 'Phone'],
-        ['input[name*="location" i]', autofill.location, 'Location'],
+        ['#first_name, input[name="job_application[first_name]"], input[name="first_name"]', autofill.firstName, 'First Name'],
+        ['#last_name, input[name="job_application[last_name]"], input[name="last_name"]', autofill.lastName, 'Last Name'],
+        ['#email, input[name="job_application[email]"], input[name="email"]', autofill.email, 'Email'],
+        ['#phone, input[name="job_application[phone]"], input[name="phone"]', autofill.phone, 'Phone'],
+        ['#candidate-location, input[name*="location" i]', autofill.location, 'Location'],
       ];
       for (const [sel, val, label] of ghMap) {
         const el = document.querySelector(sel);
@@ -79,8 +128,7 @@
     const coverEl = document.querySelector(
       'textarea[name*="cover" i], textarea[name="comments"], textarea#cover_letter_text'
     );
-    if (coverEl && autofill.defaultSummary) {
-      setInputValue(coverEl, autofill.defaultSummary);
+    if (coverEl && autofill.defaultSummary && setInputValue(coverEl, autofill.defaultSummary)) {
       filledFields.push('Cover Summary');
     }
 
@@ -88,13 +136,14 @@
     if (Array.isArray(screeningAnswers) && screeningAnswers.length > 0) {
       const labels = Array.from(document.querySelectorAll('label'));
       for (const item of screeningAnswers) {
-        const qLower = (item.question || '').toLowerCase();
+        const qLower = (item.question || '').toLowerCase().trim();
         if (!qLower || !item.answer) continue;
-        const matchLabel = labels.find((lbl) => lbl.textContent.toLowerCase().includes(qLower.slice(0, 24)));
+        const snippet = qLower.slice(0, 24);
+        const matchLabel = labels.find((lbl) => (lbl.textContent || '').toLowerCase().includes(snippet));
         if (matchLabel) {
           const input =
             (matchLabel.htmlFor && document.getElementById(matchLabel.htmlFor)) ||
-            matchLabel.querySelector('input, textarea');
+            matchLabel.querySelector('input, textarea, select');
           if (input && setInputValue(input, item.answer)) {
             filledFields.push(`Screening: ${item.question.slice(0, 30)}`);
           }
@@ -111,8 +160,12 @@
   }
 
   function attachResumeBytes(bytes, filename) {
-    const fileInput = document.querySelector('input[type="file"]');
-    if (!fileInput || !Array.isArray(bytes)) {
+    const challenge = detectVerificationChallenge();
+    if (challenge.blocked) {
+      return { ok: false, blocked: true, reason: challenge.reason };
+    }
+    const fileInput = findResumeFileInput();
+    if (!fileInput || !Array.isArray(bytes) || bytes.length === 0) {
       return { ok: false, reason: 'No resume file upload input found on page.' };
     }
     const u8 = new Uint8Array(bytes);
@@ -129,7 +182,7 @@
     if (msg.type === 'HIRVANTA_INSPECT_PAGE') {
       const provider = detectAtsProvider(window.location.href);
       const challenge = detectVerificationChallenge();
-      const hasFileInput = Boolean(document.querySelector('input[type="file"]'));
+      const hasFileInput = Boolean(findResumeFileInput());
       const inputCount = document.querySelectorAll('form input, form textarea, form select').length;
       sendResponse({
         ok: true,

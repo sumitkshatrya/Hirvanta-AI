@@ -48,7 +48,7 @@ export const config = {
   ai: {
     provider: (process.env.AI_PROVIDER || 'gemini').toLowerCase(), // 'gemini' or 'openai'
     geminiApiKey: process.env.GEMINI_API_KEY || '',
-    geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+    geminiModel: process.env.GEMINI_MODEL || 'gemini-3-flash-preview',
     timeoutMs: parseInt(process.env.AI_TIMEOUT_MS || '15000', 10),
   },
   openai: {
