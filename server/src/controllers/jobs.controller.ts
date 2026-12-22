@@ -339,9 +339,7 @@ export class JobsController {
 
   public static async triggerAutopilotCycle(req: AuthenticatedRequest, res: Response): Promise<void> {
     const userId = req.userId!;
-    const queueHealth = await queueService.getBackendHealth();
-
-    if (queueHealth.redisConnected) {
+    if (process.env.AUTOPILOT_EXECUTION !== 'inline' && await queueService.hasWorker(QUEUE_NAMES.JOB_DISCOVERY)) {
       await queueService.addJob(
         QUEUE_NAMES.JOB_DISCOVERY,
         'manual-autopilot-cycle',

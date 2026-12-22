@@ -57,7 +57,6 @@ hirvanta/
 ├── workers/                # Standalone BullMQ + MongoDB background worker engine
 ├── shared/                 # Shared TypeScript interfaces, constants (QUEUE_NAMES), and Zod schemas
 ├── infrastructure/docker/  # Multi-stage Dockerfiles for client (Nginx), server, and Playwright workers
-├── docs/                   # Architecture, API specification, and cloud deployment guides
 ├── .github/workflows/      # GitHub Actions CI/CD pipeline (build, Playwright deps, Vitest suites)
 ├── docker-compose.yml      # Full-stack orchestration (MongoDB, Redis, API, Workers, Client)
 ├── render.yaml             # Render Blueprint for one-click cloud deployment
@@ -87,13 +86,22 @@ Copy the environment template and fill in your credentials (never commit `.env`)
 cp .env.example .env
 ```
 
+The API and worker share the same configuration. Environment variables supplied by the host take priority. Development reads `.env.development`, then the root `.env`, then `server/.env` for missing settings. Start production with `NODE_ENV=production` in the host environment. Production secrets come from the host or an optional root `.env.production`. A local production run can also read just `GOOGLE_REDIRECT_URI_PROD` from the root `.env` when no public host or callback override is supplied. Use a separate development database and separate credentials to keep local automation away from production accounts.
+
+For Gmail, register both callback URLs with the Google OAuth client. Set `GOOGLE_REDIRECT_URI_DEV` and `GOOGLE_REDIRECT_URI_PROD` in the root `.env`. The matching variable takes priority over the legacy `GOOGLE_REDIRECT_URI`. Local Docker Compose uses the development URL by default.
+
+- Local development uses `http://localhost:5000/api/auth/google/callback`.
+- The current Render deployment uses `https://autoapply-ai-p5e3.onrender.com/api/auth/google/callback`.
+
+Render supplies `RENDER_EXTERNAL_URL`. For the combined web service leave `GOOGLE_REDIRECT_URI`, `FRONTEND_URL`, `CORS_ORIGIN` and `VITE_API_URL` unset in Render. For an independent frontend set `FRONTEND_URL` to its public origin and configure its API base separately. Non-Render hosts can set `PUBLIC_API_URL` to the public API origin.
+
 Key environment variables in [`.env.example`](.env.example):
 | Variable | Purpose | Required |
 | :--- | :--- | :--- |
 | `MONGODB_URI` | MongoDB / Atlas connection string | Yes |
 | `JWT_SECRET` | Secret for signing auth & OAuth state JWTs | Yes (Production) |
 | `ENCRYPTION_KEY` | 32-byte hex or secret string for AES-256-GCM credentials | Yes (Production) |
-| `CORS_ORIGIN` | Comma-separated allowed frontend origins | Yes (Production) |
+| `CORS_ORIGIN` | Additional comma-separated allowed frontend origins | Optional on Render |
 | `GEMINI_API_KEY` | Google Gemini API key (`AI_PROVIDER=gemini`) | Recommended |
 | `OPENAI_API_KEY` | OpenAI key fallback (`AI_PROVIDER=openai`) | Optional |
 | `REDIS_URL` | Redis URL for BullMQ (`redis://` or `rediss://`) | Optional |
@@ -130,20 +138,29 @@ npm test
 ```
 
 Individual test commands:
-- `npm run test:server` — API security/RBAC/CORS, Playwright application engine, job discovery & HTTP verification, matching, resume intelligence/parsing, email/recruiter compliance, and crypto (`10` test files, `35` tests).
-- `npm run test:workers` — Worker task schema, queue constants, locking transitions, and payload validation (`1` test file, `6` tests). *(Requires `server` to be built via `npm run build:server` first.)*
-- `npm run test:client` — Theme & auth stores, UI components, and React page SSR smoke tests (`1` test file, `4` tests).
+- `npm run test:server` — API security/RBAC/CORS, Playwright application engine, job discovery & HTTP verification, matching, resume intelligence/parsing, email/recruiter compliance, and crypto.
+- `npm run test:workers` — Worker task schema, queue constants, locking transitions, and payload validation. *(Requires `server` to be built via `npm run build:server` first.)*
+- `npm run test:client` — Theme & auth stores, UI components, and React page SSR smoke tests.
 
 ---
 
 ## Deployment
 
 ### Option 1: Render Blueprint (Recommended for Quick Cloud Hosting)
-This repository includes [`render.yaml`](render.yaml) to deploy the monolithic web service (serving the compiled React SPA, REST API, `/health` probe, and 24/7 autopilot loop on a single URL):
+This repository includes [`render.yaml`](render.yaml) to deploy the monolithic web service (serving the compiled React SPA, REST API, `/health` probe, and autopilot loop on a single URL):
 1. Push to GitHub and open [Render Dashboard](https://dashboard.render.com) → **New +** → **Blueprint**.
 2. Connect your repository (`main` branch).
 3. Provide `MONGODB_URI`, `GEMINI_API_KEY`, and any optional integration keys (`JWT_SECRET` and `ENCRYPTION_KEY` auto-generate).
-4. See [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) for detailed configuration, OAuth callback URLs, and Playwright Docker worker guidance.
+4. Keep `AUTOPILOT_EXECUTION=inline` for a single web service. The API runs manual cycles locally and schedules recurring cycles while awake. Sleeping instances cannot run timers. For dedicated workers, use Docker Compose or start `node workers/dist/index.js` with the same MongoDB and Redis settings as the API and unset `AUTOPILOT_EXECUTION`.
+5. Use the exact existing database name in `MONGODB_URI`. Earlier versions lowercased the name and replaced spaces with underscores. Check this before upgrading to avoid switching databases.
+
+#### Integration checks
+
+- Keep the existing `ENCRYPTION_KEY` stable across restarts and workers. If a saved Gmail token cannot be decrypted, reconnect Gmail from Integrations. SMTP verification alone does not grant inbox access.
+- Register `https://<your-host>/api/auth/google/callback` with the Google OAuth client. Render derives the callback from `RENDER_EXTERNAL_URL` unless a public `GOOGLE_REDIRECT_URI_PROD` or legacy `GOOGLE_REDIRECT_URI` overrides it.
+- In WhatsApp Center, replace rejected Meta tokens for the connected account. A saved account takes precedence over the server token. For inbound webhooks, set `WHATSAPP_APP_SECRET` and `WHATSAPP_WEBHOOK_VERIFY_TOKEN` and configure `/api/whatsapp/webhook`.
+- For custom DNS, `MONGO_DNS_SERVERS` accepts comma-separated resolver IPs. Leave it unset to use system settings. On Windows the app checks adapter DNS if Node only sees loopback and the MongoDB SRV lookup fails.
+- On a submission marked uncertain, check the employer portal or confirmation email before retrying. The application tests use a local employer form and mocked API responses.
 
 ### Option 2: Docker Compose (Full Microservice Stack)
 Starts **MongoDB 7.0**, **Redis 7**, **API Server**, **Playwright Workers** (`mcr.microsoft.com/playwright`), and **Nginx Client**:

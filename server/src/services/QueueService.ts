@@ -39,13 +39,24 @@ export class QueueService extends EventEmitter {
     await this.readyPromise;
   }
 
+  public async hasWorker(queueName: string): Promise<boolean> {
+    const queue = this.queues.get(queueName);
+    if (!this.redisConnected || !queue) return false;
+    try {
+      return (await queue.getWorkersCount()) > 0;
+    } catch (error) {
+      logger.warn('Could not verify worker availability. Using local execution.');
+      return false;
+    }
+  }
+
   private initRedisQueues(): void {
     const shouldConnect = Boolean(
-      config.redis.url || process.env.REDIS_HOST || config.env === 'production'
+      config.redis.url || process.env.REDIS_HOST
     );
 
-    if (!shouldConnect && config.env === 'test') {
-      logger.debug('QueueService in test mode: skipping external Redis connection.');
+    if (!shouldConnect) {
+      logger.debug('Redis not configured: skipping external Redis connection.');
       return;
     }
 
@@ -247,12 +258,12 @@ export class QueueService extends EventEmitter {
   /**
    * Moves exhausted tasks to dead-letter state / DLQ
    */
-  public async moveToDeadLetter(taskId: string, errorMessage: string): Promise<void> {
-    const task = await BackgroundTask.findByIdAndUpdate(
-      taskId,
+  public async moveToDeadLetter(taskId: string, errorMessage: string, owner: string): Promise<void> {
+    const task = await BackgroundTask.findOneAndUpdate(
+      { _id: taskId, status: 'processing', lockedBy: owner },
       {
-        status: 'dead_letter',
-        lastError: errorMessage,
+        $set: { status: 'dead_letter', lastError: errorMessage },
+        $unset: { lockedAt: 1, lockedBy: 1 },
       },
       { new: true }
     );

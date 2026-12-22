@@ -19,6 +19,12 @@ client/.env
 shared/.env
 workers/.env
 
+# Private environment files in every workspace
+.env
+.env.*
+*.env
+.snapshots/
+
 # Logs
 logs/
 *.log

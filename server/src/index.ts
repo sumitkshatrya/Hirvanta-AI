@@ -1,11 +1,5 @@
-import dns from 'dns';
-try {
-  dns.setServers(['8.8.8.8', '1.1.1.1']);
-} catch {
-  // Ignore
-}
-
 import mongoose from 'mongoose';
+import { prepareMongoDns } from './utils/mongoDns';
 import { createApp } from './app';
 import { config, DEFAULT_DEV_ENCRYPTION_KEY, DEFAULT_DEV_JWT_SECRET } from './config';
 import { logger } from './utils/logger';
@@ -57,11 +51,18 @@ async function bootstrap() {
   });
 
   // 2. Connect to MongoDB and initialize background autonomous engines
-  try {
-    logger.info(`Connecting to MongoDB at: ${config.mongoUri.replace(/:([^@]+)@/, ':****@')}`);
-    await mongoose.connect(config.mongoUri, {
-      serverSelectionTimeoutMS: 15000,
-    });
+  let stopping = false;
+  let retryTimer: NodeJS.Timeout | undefined;
+  const connectDatabase = async () => {
+    try {
+      await prepareMongoDns(config.mongoUri);
+      await mongoose.connect(config.mongoUri, { serverSelectionTimeoutMS: 15000 });
+    } catch (error: any) {
+      logger.warn(`MongoDB connection failed (${error.name}). Retrying in 5 seconds.`);
+      if (!stopping) retryTimer = setTimeout(connectDatabase, 5000);
+      return;
+    }
+    if (stopping) return;
     logger.info('Connected to MongoDB database successfully.');
 
     // 🚀 Start Zero-Click 24/7 Autonomous Job Hunter & Application Engine
@@ -79,11 +80,11 @@ async function bootstrap() {
         }
       })
       .catch(() => {});
-  } catch (err: any) {
-    logger.warn(`MongoDB initial connection notice: ${err.message}. Server running with runtime resilience.`);
-  }
+  };
 
   const shutdown = async () => {
+    stopping = true;
+    clearTimeout(retryTimer);
     logger.info('Shutting down API server gracefully...');
     const { AutonomousHunterService } = await import('./services/AutonomousHunterService');
     const { QueueService } = await import('./services/QueueService');
@@ -98,6 +99,7 @@ async function bootstrap() {
 
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
+  await connectDatabase();
 }
 
 if (process.env.NODE_ENV !== 'test') {

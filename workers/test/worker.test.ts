@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { Notification } from '@hirvanta/server/dist/models';
+import { describe, it, expect, vi } from 'vitest';
 import { config } from '../src/config';
 import { BackgroundTask } from '../src/models/BackgroundTask';
-import { executeQueueTask } from '../src/index';
+import { executeQueueTask, processBullTask } from '../src/index';
 import { QUEUE_NAMES } from '@hirvanta/shared';
 
 describe('Hirvanta AI Worker Engine & Task Model Tests', () => {
@@ -90,3 +91,54 @@ describe('Hirvanta AI Worker Engine & Task Model Tests', () => {
   });
 });
 
+
+describe('Worker task safety', () => {
+  it('rejects unknown and incomplete tasks', async () => {
+    await expect(executeQueueTask('unknown', {})).rejects.toThrow('Unknown queue');
+    await expect(executeQueueTask(QUEUE_NAMES.EMAIL_OUTREACH, { userId: '1' })).rejects.toThrow('recruiterId');
+    await expect(executeQueueTask(QUEUE_NAMES.RESUME_PROCESSING, { rawText: ' ' })).rejects.toThrow('rawText');
+  });
+
+  it('stops before dispatch if the database lock fails', async () => {
+    const claim = vi.spyOn(BackgroundTask, 'findOneAndUpdate').mockRejectedValue(new Error('offline'));
+    try {
+      await expect(processBullTask(QUEUE_NAMES.NOTIFICATIONS, { taskId: '1' })).rejects.toThrow('offline');
+      expect(claim.mock.calls[0][0]).toMatchObject({ status: 'pending', dispatchBackend: 'bullmq' });
+    } finally {
+      claim.mockRestore();
+    }
+  });
+
+  it('renews long-running tasks and completes only the claimed attempt', async () => {
+    vi.useFakeTimers();
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    const queueName = QUEUE_NAMES.NOTIFICATIONS;
+    const task = new BackgroundTask({ queueName, jobName: 'notify', data: { userId: 'one', title: 'Hi', message: 'Test' } });
+    const claim = vi.spyOn(BackgroundTask, 'findOneAndUpdate').mockResolvedValue(task);
+    const update = vi.spyOn(BackgroundTask, 'updateOne').mockResolvedValue({ matchedCount: 1 } as any);
+    vi.spyOn(Notification, 'create').mockReturnValue(pending as any);
+    try {
+      const execution = processBullTask(queueName, { taskId: String(task._id) });
+      await vi.advanceTimersByTimeAsync(330000);
+      expect(update).toHaveBeenCalledTimes(11);
+      const owner = (claim.mock.calls[0][1] as any).$set.lockedBy;
+      const filter = { _id: task._id, status: 'processing', lockedBy: owner };
+      expect(update.mock.calls[0][0]).toEqual(filter);
+      finish();
+      await execution;
+      expect(update.mock.calls[11][0]).toEqual(filter);
+      expect(update.mock.calls[11][1]).toMatchObject({ $set: { status: 'completed' } });
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(update).toHaveBeenCalledTimes(12);
+    } finally {
+      finish();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
+  it('will not run a tracked job without its database ID', async () => {
+    await expect(processBullTask(QUEUE_NAMES.ANALYTICS, {})).rejects.toThrow('Missing taskId');
+  });
+});

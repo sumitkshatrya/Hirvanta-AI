@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 
 export const WhatsAppCenterPage: React.FC = () => {
   const [account, setAccount] = useState<any>(null);
+  const [health, setHealth] = useState<{ connected: boolean; problem?: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [sendingTest, setSendingTest] = useState(false);
   const [testPhone, setTestPhone] = useState('');
@@ -25,6 +26,7 @@ export const WhatsAppCenterPage: React.FC = () => {
       ]);
       if (accRes.status === 'fulfilled') {
         setAccount(accRes.value.data.account);
+        setHealth(accRes.value.data.health);
       }
       if (profileRes.status === 'fulfilled' && profileRes.value.data?.profile?.phone) {
         setTestPhone(profileRes.value.data.profile.phone);
@@ -45,6 +47,7 @@ export const WhatsAppCenterPage: React.FC = () => {
       const res = await api.post('/whatsapp/configure', configForm);
       setNotice(res.data.message);
       setShowConfig(false);
+      setConfigForm(form => ({ ...form, accessToken: '' }));
       await fetchAccount();
     } catch (err: any) {
       alert(err.response?.data?.message || err.message);
@@ -110,17 +113,17 @@ export const WhatsAppCenterPage: React.FC = () => {
                 ? 'Checking...'
                 : account?.isVerified
                 ? account.businessPhoneNumber
-                : 'No Meta WhatsApp Account Connected'}
+                : health?.problem || (health?.connected ? 'Server phone number verified' : 'No Meta WhatsApp Account Connected')}
             </h3>
           </div>
           <span
             className={`text-[10px] font-bold px-2.5 py-1 rounded-full border uppercase font-mono ${
-              account?.isVerified && account?.isActive
+              health?.connected
                 ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
                 : 'bg-slate-800 text-slate-400 border-slate-700'
             }`}
           >
-            {account?.isVerified && account?.isActive ? 'Verified & Active' : 'Not Connected'}
+            {health?.connected ? 'Verified & Active' : 'Not Connected'}
           </span>
         </div>
 

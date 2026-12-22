@@ -5,6 +5,14 @@
   "main": "dist/index.js",
   "exports": {
     ".": "./dist/index.js",
+    "./dist/config": {
+      "types": "./dist/config/index.d.ts",
+      "default": "./dist/config/index.js"
+    },
+    "./dist/utils/mongoDns": {
+      "types": "./dist/utils/mongoDns.d.ts",
+      "default": "./dist/utils/mongoDns.js"
+    },
     "./services": {
       "types": "./dist/services/index.d.ts",
       "default": "./dist/services/index.js"

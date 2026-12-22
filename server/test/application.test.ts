@@ -2,9 +2,11 @@ import http from 'http';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import axios from 'axios';
+import { ConnectorConfiguration } from '../src/models/ConnectorConfiguration';
+import { vi, describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { ApplicationGenerationService } from '../src/services/ApplicationGenerationService';
-import { PlaywrightBrowserAdapter } from '../src/services/ApplicationSubmissionService';
+import { GreenhouseSubmissionAdapter, LeverSubmissionAdapter, PlaywrightBrowserAdapter } from '../src/services/ApplicationSubmissionService';
 import { ResumeIntelligenceService } from '../src/services/ResumeIntelligenceService';
 
 describe('AI Application Generation & Real Playwright Browser Submission Engine', () => {
@@ -241,6 +243,41 @@ describe('AI Application Generation & Real Playwright Browser Submission Engine'
     const noticeAnswer = answers.find((a) => a.question.includes('notice period'));
     expect(noticeAnswer?.answer).toContain('30 days');
   });
+
+  it('does not attempt a second submission after an ambiguous ATS response', async () => {
+    vi.stubEnv('GREENHOUSE_JOB_BOARD_API_KEY', 'sandbox');
+    vi.stubEnv('LEVER_POSTINGS_API_KEY', 'sandbox');
+    vi.spyOn(ConnectorConfiguration, 'findOne').mockResolvedValue(null);
+    const browser = vi.spyOn(PlaywrightBrowserAdapter.prototype, 'submit').mockRejectedValue(new Error('Duplicate submission'));
+    const api = vi.spyOn(axios, 'post').mockResolvedValueOnce({ status: 200, data: {} })
+      .mockRejectedValueOnce(new Error('timeout'));
+    try {
+      const job = { ...mockJob, rawData: { boardToken: 'sandbox', companySlug: 'sandbox' } };
+      for (const adapter of [new GreenhouseSubmissionAdapter(), new LeverSubmissionAdapter()]) {
+        const receipt = await adapter.submit({} as any, job as any, mockProfile, { resumeFilePath: samplePdfPath });
+        expect(receipt).toMatchObject({ success: false, uncertainOutcome: true, requiresManualHandoff: true });
+        expect(receipt.confirmationId).toBeUndefined();
+      }
+      expect(api).toHaveBeenCalledTimes(2);
+      expect(browser).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('validates the sandbox form without submitting in dry-run mode', async () => {
+    lastSubmittedPayload = '';
+    const receipt = await new PlaywrightBrowserAdapter().submit(
+      { _id: '707f1f77bcf86cd799439090', answers: [], coverLetter: 'Sandbox validation' } as any,
+      { ...mockJob, applicationUrl: baseUrl + '/apply-ok' } as any,
+      mockProfile,
+      { resumeFilePath: samplePdfPath, dryRun: true }
+    );
+    expect(receipt.logs.some(entry => entry.step === 'dry_run')).toBe(true);
+    expect(receipt.success).toBe(false);
+    expect(lastSubmittedPayload).toBe('');
+  }, 60000);
 
   it('should launch Playwright, map fields, upload PDF resume, submit, and verify real employer confirmation ID', async () => {
     const adapter = new PlaywrightBrowserAdapter();

@@ -4,6 +4,9 @@ import path from 'path';
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  envDir: path.resolve(__dirname, '..'),
+  // Render serves the API and the SPA together, even if a local VITE_API_URL was copied.
+  define: process.env.RENDER_EXTERNAL_URL ? { 'import.meta.env.VITE_API_URL': '""' } : {},
   plugins: [react()],
   resolve: {
     alias: {

@@ -1,41 +1,17 @@
-import dotenv from 'dotenv';
-import dns from 'dns';
-import fs from 'fs';
-import path from 'path';
+import { loadEnvironment, resolveWebSettings } from './environment';
 
-// Ensure Windows Node.js resolves MongoDB Atlas SRV records and Google APIs reliably
-try {
-  dns.setServers(['8.8.8.8', '1.1.1.1']);
-} catch {
-  // Ignore in environments where setting servers is restricted
-}
-
-dotenv.config();
-const rootEnvPath = path.resolve(__dirname, '../../.env');
-if (fs.existsSync(rootEnvPath)) {
-  dotenv.config({ path: rootEnvPath });
-}
-if (fs.existsSync('./server/.env')) {
-  dotenv.config({ path: './server/.env' });
-}
+loadEnvironment();
+const web = resolveWebSettings(process.env);
 
 export const DEFAULT_DEV_JWT_SECRET = 'dev_super_secret_jwt_key_hirvanta_ai_2026';
 export const DEFAULT_DEV_ENCRYPTION_KEY =
   '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
 const rawMongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/hirvanta';
-const sanitizedMongoUri = rawMongoUri.replace(
-  /^(mongodb(?:\+srv)?:\/\/[^/]+\/)([^/?]+)(\?|$)/i,
-  (_match, prefix, dbName, suffix) => {
-    const cleanDb = dbName.trim().replace(/\s+|%20/g, '_').toLowerCase();
-    return `${prefix}${cleanDb}${suffix}`;
-  }
-);
-
 export const config = {
   env: process.env.NODE_ENV || 'development',
   port: parseInt(process.env.PORT || '5000', 10),
-  mongoUri: sanitizedMongoUri,
+  mongoUri: rawMongoUri,
   redis: {
     url: process.env.REDIS_URL || '',
     host: process.env.REDIS_HOST || '127.0.0.1',
@@ -59,11 +35,7 @@ export const config = {
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID || '',
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
-    redirectUri:
-      process.env.GOOGLE_REDIRECT_URI ||
-      (process.env.RENDER_EXTERNAL_URL
-        ? `${process.env.RENDER_EXTERNAL_URL.replace(/\/+$/, '')}/api/auth/google/callback`
-        : 'http://localhost:5000/api/auth/google/callback'),
+    redirectUri: web.redirectUri,
   },
   email: {
     smtpHost: process.env.SMTP_HOST || 'smtp.gmail.com',
@@ -87,10 +59,8 @@ export const config = {
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
     timeoutMs: parseInt(process.env.PLAYWRIGHT_TIMEOUT_MS || '30000', 10),
   },
-  corsOrigin:
-    process.env.CORS_ORIGIN ||
-    process.env.RENDER_EXTERNAL_URL ||
-    'http://localhost:3000',
+  frontendUrl: web.frontend,
+  corsOrigin: web.corsOrigin,
   storage: {
     uploadDir: process.env.UPLOAD_DIR || './uploads',
   },

@@ -1,3 +1,4 @@
+import { queryClient } from '../lib/queryClient';
 import { create } from 'zustand';
 import { api } from '../lib/api';
 
@@ -37,13 +38,14 @@ const safeParseUser = (): User | null => {
   }
 };
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: safeParseUser(),
   token: safeGetStorage('hirvanta_token') || null,
   isAuthenticated: !!safeGetStorage('hirvanta_token'),
   isLoading: true,
 
   setAuth: (user, token) => {
+    if (get().token !== token || get().user?.id !== user.id) queryClient.clear();
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('hirvanta_user', JSON.stringify(user));
       localStorage.setItem('hirvanta_token', token);
@@ -52,6 +54,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: () => {
+    queryClient.clear();
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem('hirvanta_user');
       localStorage.removeItem('hirvanta_token');
@@ -62,26 +65,30 @@ export const useAuthStore = create<AuthState>((set) => ({
   checkAuth: async () => {
     const token = safeGetStorage('hirvanta_token');
     if (!token) {
-      set({ user: null, token: null, isAuthenticated: false, isLoading: false });
+      get().logout();
       return;
     }
 
     try {
       const res = await api.get('/auth/me');
-      set({ user: res.data.user, isAuthenticated: true, isLoading: false });
-    } catch {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem('hirvanta_user');
-        localStorage.removeItem('hirvanta_token');
-      }
-      set({ user: null, token: null, isAuthenticated: false, isLoading: false });
+      if (get().token === token) set({ user: res.data.user, isAuthenticated: true, isLoading: false });
+    } catch (error: any) {
+      if (get().token !== token) return;
+      if (error.response?.status === 401) get().logout();
+      else set({ isLoading: false });
     }
   },
 }));
 
 if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.storageArea !== localStorage || (event.key !== null && event.key !== 'hirvanta_token')) return;
+    if (safeGetStorage('hirvanta_token') !== useAuthStore.getState().token) {
+      queryClient.clear();
+      window.location.reload();
+    }
+  });
   window.addEventListener('hirvanta:unauthorized', () => {
     useAuthStore.getState().logout();
   });
 }
-
