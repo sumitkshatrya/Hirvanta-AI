@@ -322,7 +322,13 @@ Hirvanta AI Autopilot System
 
       if (emailAccount && emailAccount.smtpConfig && emailAccount.smtpConfig.auth?.passEncrypted) {
         try {
-          const pass = decrypt(emailAccount.smtpConfig.auth.passEncrypted).replace(/\s+/g, '');
+          let pass: string;
+          try {
+            pass = decrypt(emailAccount.smtpConfig.auth.passEncrypted).replace(/\s+/g, '');
+          } catch (decryptErr: any) {
+            logger.warn(`[GMAIL NOTIFICATION] Stored SMTP password for ${emailAccount.emailAddress} could not be decrypted: ${decryptErr.message}`);
+            throw new Error('SMTP credentials could not be decrypted. Please reconnect your SMTP account.');
+          }
           const smtpUser =
             emailAccount.smtpConfig.auth.user && emailAccount.smtpConfig.auth.user.includes('@')
               ? emailAccount.smtpConfig.auth.user

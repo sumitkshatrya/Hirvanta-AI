@@ -248,7 +248,13 @@ If you prefer not to receive future messages regarding open roles, reply 'Unsubs
       }
     } else if (emailAccount.provider === 'smtp' && emailAccount.smtpConfig) {
       try {
-        const pass = decrypt(emailAccount.smtpConfig.auth.passEncrypted);
+        let pass: string;
+        try {
+          pass = decrypt(emailAccount.smtpConfig.auth.passEncrypted);
+        } catch (decryptErr: any) {
+          logger.warn(`Failed to decrypt SMTP credentials for ${emailAccount.emailAddress}: ${decryptErr.message}`);
+          throw new Error('SMTP credentials could not be decrypted. Please reconnect your SMTP account.');
+        }
         const transporter = nodemailer.createTransport({
           host: emailAccount.smtpConfig.host,
           port: emailAccount.smtpConfig.port,
