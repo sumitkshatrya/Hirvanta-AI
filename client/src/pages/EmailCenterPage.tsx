@@ -8,6 +8,8 @@ export const EmailCenterPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [connectingGmail, setConnectingGmail] = useState(false);
+  const [feedPage, setFeedPage] = useState(1);
+  const MESSAGES_PER_PAGE = 5;
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [smtpForm, setSmtpForm] = useState({
     emailAddress: '',
@@ -34,7 +36,10 @@ export const EmailCenterPage: React.FC = () => {
         api.get('/email/feed'),
       ]);
       if (accRes.status === 'fulfilled') setAccounts(accRes.value.data.accounts || []);
-      if (feedRes.status === 'fulfilled') setMessages(feedRes.value.data.messages || []);
+      if (feedRes.status === 'fulfilled') {
+        setMessages(feedRes.value.data.messages || []);
+        setFeedPage(1);
+      }
     } finally {
       setLoading(false);
     }
@@ -217,25 +222,84 @@ export const EmailCenterPage: React.FC = () => {
 
       {/* Synced Recruiter Feed */}
       <div className="p-5 rounded-2xl surface-panel bg-[#0f131d] border border-slate-800/80 space-y-3">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-          Classified Recruiter Communications ({messages.length})
-        </h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            Classified Recruiter Communications ({messages.length})
+          </h3>
+          {messages.length > MESSAGES_PER_PAGE && (
+            <span className="text-[11px] text-slate-400">
+              Page {Math.min(feedPage, Math.ceil(messages.length / MESSAGES_PER_PAGE))} of{' '}
+              {Math.ceil(messages.length / MESSAGES_PER_PAGE)}
+            </span>
+          )}
+        </div>
         {messages.length === 0 ? (
           <p className="text-xs text-slate-500">No recruiter emails classified yet. Click &quot;Sync Gmail Inbox&quot; after connecting Gmail.</p>
         ) : (
-          <div className="space-y-2.5">
-            {messages.map((m) => (
-              <div key={m._id} className="p-3.5 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 text-xs space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-adaptive text-white">{m.title}</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 uppercase">
-                    {m.metadata?.classification}
-                  </span>
+          <>
+            <div className="space-y-2.5">
+              {messages
+                .slice(
+                  (Math.min(feedPage, Math.ceil(messages.length / MESSAGES_PER_PAGE)) - 1) * MESSAGES_PER_PAGE,
+                  Math.min(feedPage, Math.ceil(messages.length / MESSAGES_PER_PAGE)) * MESSAGES_PER_PAGE
+                )
+                .map((m) => (
+                  <div key={m._id} className="p-3.5 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80 text-xs space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-adaptive text-white">{m.title}</span>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 uppercase">
+                        {m.metadata?.classification}
+                      </span>
+                    </div>
+                    <p className="text-slate-400 text-[11px]">{m.message}</p>
+                  </div>
+                ))}
+            </div>
+            {messages.length > MESSAGES_PER_PAGE && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/70">
+                <span className="text-[11px] text-slate-400">
+                  Showing {(Math.min(feedPage, Math.ceil(messages.length / MESSAGES_PER_PAGE)) - 1) * MESSAGES_PER_PAGE + 1}–
+                  {Math.min(
+                    Math.min(feedPage, Math.ceil(messages.length / MESSAGES_PER_PAGE)) * MESSAGES_PER_PAGE,
+                    messages.length
+                  )}{' '}
+                  of {messages.length}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setFeedPage((p) => Math.max(1, p - 1))}
+                    disabled={feedPage <= 1}
+                    className="h-7 px-2.5 rounded-lg border border-slate-700 hover:bg-slate-800/60 disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-medium text-slate-200"
+                  >
+                    Previous
+                  </button>
+                  {Array.from({ length: Math.ceil(messages.length / MESSAGES_PER_PAGE) }, (_, i) => i + 1).map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setFeedPage(pageNum)}
+                      className={`h-7 min-w-7 px-2 rounded-lg text-[11px] font-medium border ${
+                        pageNum === Math.min(feedPage, Math.ceil(messages.length / MESSAGES_PER_PAGE))
+                          ? 'bg-blue-600 border-blue-500 text-white'
+                          : 'border-slate-700 hover:bg-slate-800/60 text-slate-300'
+                      }`}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setFeedPage((p) => Math.min(Math.ceil(messages.length / MESSAGES_PER_PAGE), p + 1))}
+                    disabled={feedPage >= Math.ceil(messages.length / MESSAGES_PER_PAGE)}
+                    className="h-7 px-2.5 rounded-lg border border-slate-700 hover:bg-slate-800/60 disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-medium text-slate-200"
+                  >
+                    Next
+                  </button>
                 </div>
-                <p className="text-slate-400 text-[11px]">{m.message}</p>
               </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
       </div>
 
