@@ -146,7 +146,7 @@ export class SettingsController {
         organizationId: req.organizationId,
         enabled: false,
         autoApplyThreshold: 75,
-        dailyApplicationLimit: 25,
+        dailyApplicationLimit: 30,
         dailyEmailOutreachLimit: 15,
         dailyWhatsAppLimit: 10,
       });

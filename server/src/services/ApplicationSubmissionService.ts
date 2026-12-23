@@ -1289,14 +1289,16 @@ export class ApplicationSubmissionService {
           : Promise.resolve(null),
       ]);
       const tierKey = (userDoc?.subscriptionTier || 'free') as keyof typeof PLAN_CATALOG;
-      const planCap = userDoc ? (PLAN_CATALOG[tierKey]?.limits.maxDailyApplications ?? 25) : 500;
-      const dailyLimit = Math.min(settings?.dailyApplicationLimit || 25, planCap);
+      const planCap = userDoc ? (PLAN_CATALOG[tierKey]?.limits.maxDailyApplications ?? 30) : 500;
+      const dailyLimit = Math.min(settings?.dailyApplicationLimit || 30, planCap);
       const startOfDay = new Date();
       startOfDay.setHours(0, 0, 0, 0);
       const todaySubmitted = await Application.countDocuments({
         _id: { $ne: existing._id },
         userId: existing.userId,
         status: { $in: ['applied', 'submitting', 'under_review', 'interview', 'offer', 'rejected'] },
+        submissionMethod: { $ne: 'manual_handoff' },
+        'submissionResult.evidenceType': { $ne: 'manual_receipt' },
         $or: [
           { 'submissionResult.submittedAt': { $gte: startOfDay } },
           { lastAttemptAt: { $gte: startOfDay } },
