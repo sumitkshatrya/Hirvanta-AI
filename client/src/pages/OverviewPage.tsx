@@ -18,7 +18,7 @@ import {
   Globe,
 } from 'lucide-react';
 import { MetricCard } from '../components/MetricCard';
-import { ActivityFeed } from '../components/ActivityFeed';
+import { ActivityFeed, type ActivityItem } from '../components/ActivityFeed';
 import { StatusPill } from '../components/StatusPill';
 import { ApplicationDetailModal } from '../components/ApplicationDetailModal';
 import { api } from '../lib/api';
@@ -34,6 +34,8 @@ export const OverviewPage: React.FC = () => {
   const [workerHealth, setWorkerHealth] = useState<any>(null);
   const [integrations, setIntegrations] = useState<any>(null);
   const [selectedApp, setSelectedApp] = useState<any>(null);
+  const [recentAppsPage, setRecentAppsPage] = useState(1);
+  const RECENT_APPS_PER_PAGE = 5;
   const [loading, setLoading] = useState(true);
 
   const fetchData = async () => {
@@ -52,6 +54,7 @@ export const OverviewPage: React.FC = () => {
       if (activityRes.status === 'fulfilled') {
         setActivity(activityRes.value.data.feed || []);
         setRecentApps(activityRes.value.data.recentApplications || []);
+        setRecentAppsPage(1);
       }
       if (autopilotRes.status === 'fulfilled') {
         setAutopilot(autopilotRes.value.data.autopilot);
@@ -363,7 +366,14 @@ export const OverviewPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/50">
-                    {recentApps.map((app) => {
+                    {recentApps
+                      .slice(
+                        (Math.min(recentAppsPage, Math.max(1, Math.ceil(recentApps.length / RECENT_APPS_PER_PAGE))) - 1) *
+                          RECENT_APPS_PER_PAGE,
+                        Math.min(recentAppsPage, Math.max(1, Math.ceil(recentApps.length / RECENT_APPS_PER_PAGE))) *
+                          RECENT_APPS_PER_PAGE
+                      )
+                      .map((app) => {
                       const jobPostUrl = getJobPostUrl(app.jobId);
                       const companyUrl = getCompanyDirectUrl(app.jobId);
                       return (
@@ -412,6 +422,52 @@ export const OverviewPage: React.FC = () => {
                     })}
                   </tbody>
                 </table>
+              </div>
+            )}
+            {recentApps.length > RECENT_APPS_PER_PAGE && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-t border-slate-800/80 bg-slate-950/30">
+                <span className="text-[11px] text-slate-400">
+                  Showing {(Math.min(recentAppsPage, Math.ceil(recentApps.length / RECENT_APPS_PER_PAGE)) - 1) * RECENT_APPS_PER_PAGE + 1}–
+                  {Math.min(
+                    Math.min(recentAppsPage, Math.ceil(recentApps.length / RECENT_APPS_PER_PAGE)) * RECENT_APPS_PER_PAGE,
+                    recentApps.length
+                  )}{' '}
+                  of {recentApps.length}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setRecentAppsPage((p) => Math.max(1, p - 1))}
+                    disabled={recentAppsPage <= 1}
+                    className="h-7 px-2.5 rounded-md border border-slate-700 hover:bg-slate-800/60 disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-medium text-slate-200"
+                  >
+                    Prev
+                  </button>
+                  {Array.from({ length: Math.ceil(recentApps.length / RECENT_APPS_PER_PAGE) }, (_, i) => i + 1).map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setRecentAppsPage(pageNum)}
+                      className={`h-7 min-w-7 px-2 rounded-md text-[11px] font-medium border ${
+                        pageNum === Math.min(recentAppsPage, Math.ceil(recentApps.length / RECENT_APPS_PER_PAGE))
+                          ? 'bg-blue-600 border-blue-500 text-white'
+                          : 'border-slate-700 hover:bg-slate-800/60 text-slate-300'
+                      }`}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRecentAppsPage((p) => Math.min(Math.ceil(recentApps.length / RECENT_APPS_PER_PAGE), p + 1))
+                    }
+                    disabled={recentAppsPage >= Math.ceil(recentApps.length / RECENT_APPS_PER_PAGE)}
+                    className="h-7 px-2.5 rounded-md border border-slate-700 hover:bg-slate-800/60 disabled:opacity-40 disabled:cursor-not-allowed text-[11px] font-medium text-slate-200"
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -463,7 +519,21 @@ export const OverviewPage: React.FC = () => {
           </div>
 
           <div className="rounded-2xl surface-panel bg-[#0f131d] border border-slate-800/80 p-4">
-            <ActivityFeed items={activity} />
+            <ActivityFeed
+              items={activity}
+              pageSize={5}
+              onItemClick={(item: ActivityItem) => {
+                if (item.metadata?.applicationId) {
+                  navigate(`/applications?applicationId=${encodeURIComponent(String(item.metadata.applicationId))}`);
+                } else if (item.metadata?.jobId) {
+                  navigate(`/applications?jobId=${encodeURIComponent(String(item.metadata.jobId))}`);
+                } else if (item.link) {
+                  navigate(item.link);
+                } else {
+                  navigate('/applications');
+                }
+              }}
+            />
           </div>
         </div>
       </div>

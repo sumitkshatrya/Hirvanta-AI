@@ -460,8 +460,9 @@ export class AutonomousHunterService {
                     title: `Applied to ${job.company}`,
                     message: `Submitted ${job.title} (${matchResult.matchScore}% match). Confirmation: ${confirmation}`,
                     type: 'success',
-                    link: '/applications',
+                    link: `/applications?applicationId=${submittedApp._id}`,
                     metadata: {
+                      applicationId: submittedApp._id,
                       jobId: job._id,
                       company: job.company,
                       title: job.title,
@@ -525,10 +526,10 @@ export class AutonomousHunterService {
                     title: `Manual Handoff Needed: ${job.company}`,
                     message: submittedApp.handoffReason || `Complete ${job.title} application manually.`,
                     type: 'warning',
-                    link: '/applications',
+                    link: `/applications?applicationId=${submittedApp._id}`,
                     metadata: {
-                      jobId: job._id,
                       applicationId: submittedApp._id,
+                      jobId: job._id,
                       handoffReason: submittedApp.handoffReason,
                     },
                   });
