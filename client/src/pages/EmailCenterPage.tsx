@@ -7,6 +7,7 @@ export const EmailCenterPage: React.FC = () => {
   const [messages, setMessages] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [connectingGmail, setConnectingGmail] = useState(false);
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [smtpForm, setSmtpForm] = useState({
     emailAddress: '',
@@ -61,8 +62,24 @@ export const EmailCenterPage: React.FC = () => {
       await loadEmailCenter();
     } catch (err: any) {
       setNotice(err.response?.data?.message || err.message);
+      await loadEmailCenter();
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const handleConnectGmail = async () => {
+    setConnectingGmail(true);
+    setNotice(null);
+    try {
+      const res = await api.get('/auth/google/url');
+      if (res.data?.authUrl) {
+        window.location.href = res.data.authUrl;
+      }
+    } catch (err: any) {
+      setNotice(`Google OAuth error: ${err.response?.data?.message || err.message}`);
+    } finally {
+      setConnectingGmail(false);
     }
   };
 
@@ -128,6 +145,15 @@ export const EmailCenterPage: React.FC = () => {
           </button>
 
           <button
+            onClick={handleConnectGmail}
+            disabled={connectingGmail}
+            className="h-9 px-3.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${connectingGmail ? 'animate-spin' : ''}`} />
+            <span>{connectingGmail ? 'Redirecting...' : 'Reconnect Gmail'}</span>
+          </button>
+
+          <button
             onClick={handleTestNotification}
             className="h-9 px-3.5 rounded-lg border border-slate-700 hover:bg-slate-800/50 text-xs font-medium text-adaptive text-slate-200 inline-flex items-center gap-1.5"
           >
@@ -166,14 +192,23 @@ export const EmailCenterPage: React.FC = () => {
               <div key={acc._id} className="p-5 rounded-2xl surface-panel bg-[#0f131d] border border-slate-800/80 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-sm text-adaptive text-white">{acc.emailAddress}</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 uppercase">
-                    {acc.provider} • {acc.isVerified ? 'verified' : 'unverified'}
+                  <span
+                    className={`text-[10px] font-mono px-2 py-0.5 rounded border uppercase ${
+                      acc.isVerified
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                        : 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                    }`}
+                  >
+                    {acc.provider} • {acc.isVerified ? 'verified' : 'reconnect required'}
                   </span>
                 </div>
                 <p className="text-xs text-slate-400">
                   Sent today: {acc.emailsSentToday || 0} / {acc.dailyQuota || 50}
                   {acc.lastSyncedAt ? ` • Last synced: ${new Date(acc.lastSyncedAt).toLocaleString()}` : ''}
                 </p>
+                {!acc.isVerified && acc.verificationError && (
+                  <p className="text-[11px] text-amber-300/90 pt-1">{acc.verificationError}</p>
+                )}
               </div>
             ))}
           </div>

@@ -116,8 +116,17 @@ export class GoogleOAuthService {
       throw new Error('EmailAccount has no encrypted access token.');
     }
 
-    const accessToken = decrypt(account.accessTokenEncrypted);
-    const refreshToken = account.refreshTokenEncrypted ? decrypt(account.refreshTokenEncrypted) : undefined;
+    let accessToken: string;
+    let refreshToken: string | undefined;
+    try {
+      accessToken = decrypt(account.accessTokenEncrypted);
+      refreshToken = account.refreshTokenEncrypted ? decrypt(account.refreshTokenEncrypted) : undefined;
+    } catch (err: any) {
+      logger.warn(`Failed to decrypt Gmail OAuth tokens for ${account.emailAddress}: ${err.message}`);
+      throw new Error(
+        'Gmail credentials could not be decrypted (encryption key changed or token expired). Please reconnect your Gmail account.'
+      );
+    }
 
     oauth2Client.setCredentials({
       access_token: accessToken,
@@ -129,7 +138,17 @@ export class GoogleOAuthService {
   }
 
   public async getAuthenticatedClient(account: IEmailAccountDocument) {
-    const oauth2Client = this.clientFromAccount(account);
+    let oauth2Client;
+    try {
+      oauth2Client = this.clientFromAccount(account);
+    } catch (err: any) {
+      if (err.message?.includes('could not be decrypted')) {
+        account.isVerified = false;
+        account.verificationError = 'Encryption key changed — please reconnect Gmail.';
+        await account.save().catch(() => {});
+      }
+      throw err;
+    }
     const refreshToken = oauth2Client.credentials.refresh_token;
     // Handle token refresh if token expired or about to expire in 5 minutes
     if (account.tokenExpiresAt && account.tokenExpiresAt.getTime() < Date.now() + 5 * 60 * 1000) {
