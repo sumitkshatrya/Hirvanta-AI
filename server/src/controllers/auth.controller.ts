@@ -56,7 +56,7 @@ export class AuthController {
       organizationId: user.organizationId,
       enabled: false,
       autoApplyThreshold: 75,
-      dailyApplicationLimit: 25,
+      dailyApplicationLimit: 30,
       dailyEmailOutreachLimit: 15,
       dailyWhatsAppLimit: 10,
       notificationEmail: user.email,

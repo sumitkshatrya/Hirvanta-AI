@@ -329,7 +329,7 @@ export class AutonomousHunterService {
               organizationId: profile.organizationId,
               enabled: false,
               autoApplyThreshold: 75,
-              dailyApplicationLimit: 25,
+              dailyApplicationLimit: 30,
               requireApprovalBeforeSubmit: false,
               notificationEmail: profile.email,
             });
@@ -370,6 +370,8 @@ export class AutonomousHunterService {
           const todayAppliedCount = await Application.countDocuments({
             userId: profile.userId,
             status: { $in: ['applied', 'submitting', 'under_review', 'interview', 'offer', 'rejected'] },
+            submissionMethod: { $ne: 'manual_handoff' },
+            'submissionResult.evidenceType': { $ne: 'manual_receipt' },
             $or: [
               { 'submissionResult.submittedAt': { $gte: startOfDay } },
               { lastAttemptAt: { $gte: startOfDay } },
@@ -378,7 +380,7 @@ export class AutonomousHunterService {
           });
 
           const dailyLimit = Math.min(
-            settings.dailyApplicationLimit || 25,
+            settings.dailyApplicationLimit || 30,
             plan.limits.maxDailyApplications
           );
           if (todayAppliedCount >= dailyLimit) {

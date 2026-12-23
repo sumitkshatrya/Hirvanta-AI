@@ -31,7 +31,7 @@ const AutomationSettingsSchema = new Schema<IAutomationSettingsDocument>(
     enabled: { type: Boolean, default: false, index: true },
     discoveryFrequencyHours: { type: Number, default: 1 },
     autoApplyThreshold: { type: Number, default: 75 },
-    dailyApplicationLimit: { type: Number, default: 25 },
+    dailyApplicationLimit: { type: Number, default: 30 },
     dailyEmailOutreachLimit: { type: Number, default: 15 },
     dailyWhatsAppLimit: { type: Number, default: 10 },
     scoringWeights: {
