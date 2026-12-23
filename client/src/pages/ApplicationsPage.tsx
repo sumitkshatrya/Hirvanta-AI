@@ -42,6 +42,8 @@ export const ApplicationsPage: React.FC = () => {
   const activeGroup = searchParams.get('group') || '';
   const activeStatus = searchParams.get('status') || '';
   const activePage = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+  const targetApplicationId = searchParams.get('applicationId') || '';
+  const targetJobId = searchParams.get('jobId') || '';
   const activeTabKey = activeGroup || activeStatus || 'all';
 
   const fetchApps = async () => {
@@ -81,6 +83,45 @@ export const ApplicationsPage: React.FC = () => {
   useEffect(() => {
     fetchApps();
   }, [activeGroup, activeStatus, activePage]);
+
+  useEffect(() => {
+    if (!targetApplicationId && !targetJobId) return;
+
+    const openTarget = async () => {
+      if (targetApplicationId) {
+        try {
+          const res = await api.get(`/applications/${targetApplicationId}`);
+          if (res.data?.application) {
+            setSelectedApp(res.data.application);
+            return;
+          }
+        } catch {
+          // Fall back to list search below
+        }
+      }
+
+      if (targetJobId) {
+        const localMatch = applications.find(
+          (app) => String(app.jobId?._id || app.jobId) === String(targetJobId)
+        );
+        if (localMatch) {
+          setSelectedApp(localMatch);
+          return;
+        }
+        try {
+          const res = await api.get('/applications', { params: { page: 1, limit: 100 } });
+          const match = (res.data?.applications || []).find(
+            (app: any) => String(app.jobId?._id || app.jobId) === String(targetJobId)
+          );
+          if (match) setSelectedApp(match);
+        } catch {
+          // Ignore if not found
+        }
+      }
+    };
+
+    openTarget();
+  }, [targetApplicationId, targetJobId, applications.length]);
 
   const handleSelectTab = (tab: (typeof PIPELINE_TABS)[number]) => {
     const next = new URLSearchParams();
