@@ -1,55 +1,71 @@
-name: Hirvanta AI CI/CD Pipeline
+name: Quality checks
 
 on:
-  push:
-    branches: [ main, develop ]
   pull_request:
-    branches: [ main ]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  test-and-build:
+  build-test:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - directory: "."
+            checks: |
+              npm run build
+              npx playwright install --with-deps chromium
+              npm test
     services:
       mongodb:
         image: mongo:7.0
         ports:
           - 27017:27017
-
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 22
-          cache: 'npm'
-
-      - name: Install Monorepo Dependencies
-        run: npm ci
-
-      - name: Build Shared Types and Schemas
-        run: npm run build:shared
-
-      - name: Build Server
-        run: npm run build:server
-
-      - name: Build Background Workers
-        run: npm run build:workers
-
-      - name: Typecheck & Build Frontend Client
-        run: |
-          node ./node_modules/typescript/bin/tsc --noEmit --project client/tsconfig.json
-          npm run build:client
-
-      - name: Install Playwright Chromium Browser
-        run: npx playwright install --with-deps chromium
-
-      - name: Run Test Suite (Server, Workers, Client)
-        run: npm run test
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ${{ matrix.directory }}/package-lock.json
+      - run: npm ci
+      - name: Build and test
+        run: ${{ matrix.checks }}
         env:
           NODE_ENV: test
           MONGODB_URI: mongodb://localhost:27017/hirvanta-test
-          JWT_SECRET: ci_test_secret_key_hirvanta_2026
-          ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          JWT_SECRET: ci-only-not-a-production-secret-hirvanta
+          ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        directory: ["."]
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - run: npm audit --audit-level=high
