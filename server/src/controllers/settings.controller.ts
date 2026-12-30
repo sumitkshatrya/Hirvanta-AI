@@ -11,10 +11,10 @@ import { User } from '../models/User';
 import { QueueService } from '../services/QueueService';
 import { resolvePlanForTier } from '../services/BillingService';
 import { config } from '../config';
-import { AutomationSettingsSchema } from '@hirvanta/shared';
+import { AutomationSettingsSchema, type JobSource } from '@hirvanta/shared';
 
 interface ConnectorDefinition {
-  id: string;
+  id: JobSource;
   name: string;
   category: string;
   mode: string;

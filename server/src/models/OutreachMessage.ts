@@ -1,11 +1,11 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 import { OutreachStatus } from '@hirvanta/shared';
 
 export interface IOutreachMessageDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
-  recruiterId: Schema.Types.ObjectId;
-  jobId?: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
+  recruiterId: Types.ObjectId;
+  jobId?: Types.ObjectId;
   channel: 'email' | 'whatsapp';
   subject?: string;
   body: string;

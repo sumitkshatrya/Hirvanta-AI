@@ -1,4 +1,4 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 
 export type InterviewRoundType = 'hr' | 'technical' | 'resume_based' | 'system_design';
 
@@ -17,10 +17,10 @@ export interface IInterviewQuestionItem {
 }
 
 export interface IInterviewSessionDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
-  jobId?: Schema.Types.ObjectId;
-  applicationId?: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
+  jobId?: Types.ObjectId;
+  applicationId?: Types.ObjectId;
   targetRole: string;
   companyName?: string;
   roundType: InterviewRoundType;

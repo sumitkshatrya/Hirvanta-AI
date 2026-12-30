@@ -1,9 +1,9 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 import { SubscriptionTier } from '@hirvanta/shared';
 
 export interface ISubscriptionDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
   tier: SubscriptionTier;
   status: 'active' | 'past_due' | 'canceled' | 'trialing';
   stripeCustomerId?: string;

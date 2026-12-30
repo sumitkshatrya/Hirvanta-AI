@@ -1,4 +1,4 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 import {
   JobSource,
   WorkplaceType,
@@ -32,7 +32,7 @@ export interface IJobDocument extends Document {
   maxExperienceYears?: number;
   isFresherFriendly?: boolean;
   employerVerified?: boolean;
-  companyId?: Schema.Types.ObjectId;
+  companyId?: Types.ObjectId;
   description: string;
   requirements: string[];
   skillsRequired: string[];

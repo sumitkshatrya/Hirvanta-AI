@@ -20,6 +20,7 @@ import {
 import { logger } from '../utils/logger';
 import {
   JobSource,
+  JOB_SOURCES,
   WorkplaceType,
   EmploymentType,
   ExperienceLevel,
@@ -191,7 +192,9 @@ export class JobDiscoveryService {
     totalNew = bulkStats.inserted;
 
     await Promise.allSettled(
-      Object.entries(sourceBreakdown).map(async ([src, stats]) => {
+      Object.entries(sourceBreakdown).map(async ([source, stats]) => {
+        const src = JOB_SOURCES.find((value) => value === source);
+        if (!src) return;
         const addedForSource = bulkStats.insertedBySource[src] || 0;
         stats.newCount += addedForSource;
         const syncStatus =

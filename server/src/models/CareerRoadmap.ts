@@ -1,4 +1,4 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 
 export interface IRoadmapPhase {
   phase: '30_days' | '60_days' | '90_days';
@@ -16,9 +16,9 @@ export interface IProjectRecommendation {
 }
 
 export interface ICareerRoadmapDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
-  skillGapReportId?: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
+  skillGapReportId?: Types.ObjectId;
   targetRole: string;
   phases: IRoadmapPhase[];
   projectRecommendations: IProjectRecommendation[];
