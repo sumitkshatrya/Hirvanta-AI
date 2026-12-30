@@ -1,4 +1,4 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 
 export type FactCategory =
   | 'skill'
@@ -14,15 +14,15 @@ export type FactCategory =
 export type FactVerificationStatus = 'pending' | 'verified' | 'edited' | 'rejected';
 
 export interface ICandidateFactDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
   category: FactCategory;
   factKey: string;
   label: string;
   value: string;
   structuredData?: Record<string, any>;
   source: 'resume_upload' | 'manual_entry' | 'ai_extraction' | 'profile_sync';
-  sourceResumeId?: Schema.Types.ObjectId;
+  sourceResumeId?: Types.ObjectId;
   confidence: number;
   verificationStatus: FactVerificationStatus;
   verifiedAt?: Date;

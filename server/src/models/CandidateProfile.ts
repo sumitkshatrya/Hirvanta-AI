@@ -1,4 +1,4 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 import {
   ISkill,
   IEducation,
@@ -18,8 +18,8 @@ export interface ICertification {
 }
 
 export interface ICandidateProfileDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
   fullName: string;
   email: string;
   phone: string;

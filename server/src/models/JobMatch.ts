@@ -1,10 +1,10 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 import { MatchRecommendation, IMatchBreakdown } from '@hirvanta/shared';
 
 export interface IJobMatchDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
-  jobId: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
+  jobId: Types.ObjectId;
   matchScore: number;
   recommendation: MatchRecommendation;
   breakdown: IMatchBreakdown;

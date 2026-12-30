@@ -1,7 +1,7 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 
 export interface IJobVerificationDocument extends Document {
-  jobId: Schema.Types.ObjectId;
+  jobId: Types.ObjectId;
   checkedAt: Date;
   httpStatus?: number;
   isActive: boolean;

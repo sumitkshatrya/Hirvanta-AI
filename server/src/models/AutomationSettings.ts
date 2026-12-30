@@ -1,9 +1,9 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 import { IScoringWeights, WorkplaceType, JobSource, IWorkingHoursConfig } from '@hirvanta/shared';
 
 export interface IAutomationSettingsDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
   enabled: boolean;
   discoveryFrequencyHours: number;
   autoApplyThreshold: number;

@@ -1,10 +1,10 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 
 export interface IResumeVersionDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
-  baseResumeId: Schema.Types.ObjectId;
-  jobId?: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
+  baseResumeId: Types.ObjectId;
+  jobId?: Types.ObjectId;
   tailoredHeadline: string;
   tailoredSummary: string;
   highlightedSkills: string[];

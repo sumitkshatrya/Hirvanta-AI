@@ -1,10 +1,10 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 
 export interface IApprovedSnapshotDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
-  applicationId: Schema.Types.ObjectId;
-  jobId: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
+  applicationId: Types.ObjectId;
+  jobId: Types.ObjectId;
   candidateProfileSnapshot: Record<string, any>;
   resumeSnapshot: Record<string, any>;
   coverLetterSnapshot: string;

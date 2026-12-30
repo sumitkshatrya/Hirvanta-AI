@@ -1,11 +1,11 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 
 export interface IDocumentGenerationHistoryDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
-  jobId?: Schema.Types.ObjectId;
-  resumeId?: Schema.Types.ObjectId;
-  resumeVersionId?: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
+  jobId?: Types.ObjectId;
+  resumeId?: Types.ObjectId;
+  resumeVersionId?: Types.ObjectId;
   documentType: 'tailored_resume' | 'cover_letter' | 'ats_analysis' | 'pdf_export' | 'docx_export';
   format: 'markdown' | 'pdf' | 'docx' | 'json';
   title: string;

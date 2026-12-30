@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import type { JobSource } from '@hirvanta/shared';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { User } from '../models/User';
 import { Job } from '../models/Job';
@@ -42,7 +43,7 @@ export class AdminController {
       });
     }
 
-    const defaultConnectors = [
+    const defaultConnectors: Array<{ source: JobSource; displayName: string; isEnabled: boolean }> = [
       { source: 'greenhouse', displayName: 'Greenhouse Job Board API', isEnabled: true },
       { source: 'lever', displayName: 'Lever Postings API', isEnabled: true },
       { source: 'ashby', displayName: 'Ashby Public Job Postings', isEnabled: true },

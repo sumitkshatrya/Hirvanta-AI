@@ -21,7 +21,7 @@ const ExecuteAgentBodySchema = z.object({
     'interview_preparation',
     'career_analytics',
   ]),
-  input: z.record(z.any()).optional().default({}),
+  input: z.record(z.string(), z.any()).optional().default({}),
   humanApproved: z.boolean().optional().default(false),
 });
 

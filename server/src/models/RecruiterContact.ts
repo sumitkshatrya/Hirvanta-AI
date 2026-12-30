@@ -1,9 +1,9 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 import { RecruiterVerificationStatus } from '@hirvanta/shared';
 
 export interface IRecruiterContactDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
   name: string;
   company: string;
   role: string;

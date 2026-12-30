@@ -1,4 +1,4 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 
 export type AgentExecutionStatus =
   | 'pending'
@@ -9,15 +9,15 @@ export type AgentExecutionStatus =
   | 'timed_out';
 
 export interface IAgentExecutionStateDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
   agentType: string;
   agentName: string;
   status: AgentExecutionStatus;
   requiresHumanApproval: boolean;
   humanApproved: boolean;
   approvedAt?: Date;
-  approvedByUserId?: Schema.Types.ObjectId;
+  approvedByUserId?: Types.ObjectId;
   inputPayload: Record<string, any>;
   outputPayload?: Record<string, any>;
   permissionsChecked: string[];

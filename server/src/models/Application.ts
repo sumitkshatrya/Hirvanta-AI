@@ -1,4 +1,4 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 import {
   ApplicationStatus,
   SubmissionMethod,
@@ -9,11 +9,11 @@ import {
 } from '@hirvanta/shared';
 
 export interface IApplicationDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
-  jobId: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
+  jobId: Types.ObjectId;
   idempotencyKey?: string;
-  tailoredResumeId?: Schema.Types.ObjectId;
+  tailoredResumeId?: Types.ObjectId;
   tailoredResumeContent?: string;
   coverLetter: string;
   answers: IApplicationAnswer[];

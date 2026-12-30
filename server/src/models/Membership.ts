@@ -1,10 +1,10 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 
 export interface IMembershipDocument extends Document {
-  organizationId: Schema.Types.ObjectId;
-  userId: Schema.Types.ObjectId;
+  organizationId: Types.ObjectId;
+  userId: Types.ObjectId;
   role: 'owner' | 'admin' | 'member';
-  invitedBy?: Schema.Types.ObjectId;
+  invitedBy?: Types.ObjectId;
   status: 'active' | 'invited' | 'disabled';
   createdAt: Date;
   updatedAt: Date;
