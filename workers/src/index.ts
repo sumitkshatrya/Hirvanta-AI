@@ -200,7 +200,7 @@ export async function executeQueueTask(queueName: string, data: Record<string, a
 }
 
 async function runClaimedTask(task: IBackgroundTaskDocument, owner: string, bull = false) {
-  const filter = { _id: task._id, status: 'processing', lockedBy: owner };
+  const filter = { _id: task._id, status: 'processing' as const, lockedBy: owner };
   const unlock = { lockedAt: 1, lockedBy: 1 };
   const heartbeat = setInterval(() => {
     BackgroundTask.updateOne(filter, { $set: { lockedAt: new Date() } })

@@ -215,7 +215,7 @@ export const CandidateFactCreateSchema = z.object({
   ]),
   label: z.string().min(1).max(160),
   value: z.string().min(1).max(2000),
-  structuredData: z.record(z.any()).optional(),
+  structuredData: z.record(z.string(), z.any()).optional(),
   verificationStatus: z.enum(['pending', 'verified', 'edited', 'rejected']).default('verified'),
 });
 
@@ -223,7 +223,7 @@ export const CandidateFactVerifySchema = z.object({
   action: z.enum(['verified', 'edited', 'rejected', 'restored']),
   label: z.string().min(1).max(160).optional(),
   value: z.string().min(1).max(2000).optional(),
-  structuredData: z.record(z.any()).optional(),
+  structuredData: z.record(z.string(), z.any()).optional(),
   note: z.string().max(500).optional(),
 });
 

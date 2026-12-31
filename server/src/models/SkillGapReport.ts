@@ -1,4 +1,4 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 
 export interface ISkillDemandItem {
   skill: string;
@@ -9,8 +9,8 @@ export interface ISkillDemandItem {
 }
 
 export interface ISkillGapReportDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
   targetRole: string;
   jobsAnalyzedCount: number;
   verifiedCandidateSkills: string[];

@@ -1,9 +1,9 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 
 export interface IOrganizationDocument extends Document {
   name: string;
   slug: string;
-  ownerId: Schema.Types.ObjectId;
+  ownerId: Types.ObjectId;
   subscriptionTier: string;
   maxSeats: number;
   settings?: Record<string, any>;

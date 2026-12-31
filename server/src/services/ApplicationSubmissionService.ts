@@ -24,7 +24,7 @@ import { config } from '../config';
 import { decrypt, hashString } from '../utils/crypto';
 import { validateSafeExternalUrl } from '../utils/network';
 import { logger } from '../utils/logger';
-import { IExecutionLogEntry, SubmissionMethod } from '@hirvanta/shared';
+import { IExecutionLogEntry, SubmissionMethod, type ApplicationStatus } from '@hirvanta/shared';
 
 export interface SubmissionReceipt {
   success: boolean;
@@ -1250,7 +1250,7 @@ export class ApplicationSubmissionService {
 
     // A stale submitting state may represent an accepted POST. Never reclaim it blindly.
     const attempt = randomUUID();
-    const allowedStartStatuses = options.dryRun
+    const allowedStartStatuses: ApplicationStatus[] = options.dryRun
       ? ['ready', 'failed', 'draft', 'manual_handoff']
       : ['ready', 'failed', 'manual_handoff'];
 

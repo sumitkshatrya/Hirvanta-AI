@@ -1,4 +1,4 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 
 export interface IApprovedMemoryNote {
   noteId: string;
@@ -10,8 +10,8 @@ export interface IApprovedMemoryNote {
 }
 
 export interface ICareerMemoryDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
   headline: string;
   summary: string;
   careerGoals: string;

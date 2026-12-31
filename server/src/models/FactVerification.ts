@@ -1,15 +1,15 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 
 export interface IFactVerificationDocument extends Document {
-  userId: Schema.Types.ObjectId;
-  organizationId?: Schema.Types.ObjectId;
-  factId: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
+  factId: Types.ObjectId;
   category: string;
   action: 'verified' | 'edited' | 'rejected' | 'restored';
   previousValue?: string;
   newValue: string;
   note?: string;
-  verifiedByUserId: Schema.Types.ObjectId;
+  verifiedByUserId: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }

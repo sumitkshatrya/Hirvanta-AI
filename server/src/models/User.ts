@@ -1,4 +1,4 @@
-import { Schema, model, models, Model, Document } from 'mongoose';
+import { Schema, model, models, Model, Document, Types } from 'mongoose';
 import { UserRole, SubscriptionTier } from '@hirvanta/shared';
 
 export interface IUserDocument extends Document {
@@ -7,7 +7,7 @@ export interface IUserDocument extends Document {
   passwordHash: string;
   role: UserRole;
   subscriptionTier: SubscriptionTier;
-  organizationId?: Schema.Types.ObjectId;
+  organizationId?: Types.ObjectId;
   isActive: boolean;
   isEmailVerified: boolean;
   avatarUrl?: string;

@@ -43,8 +43,8 @@ export interface AgentPolicyContract {
   maxRetries: number;
   maxCostCredits: number;
   requiresHumanApproval: boolean;
-  inputSchema: z.ZodTypeAny;
-  outputSchema: z.ZodTypeAny;
+  inputSchema: z.ZodType<Record<string, unknown>>;
+  outputSchema: z.ZodType<Record<string, unknown>>;
 }
 
 export interface AgentRunResult {
