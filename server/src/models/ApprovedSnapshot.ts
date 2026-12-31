@@ -9,6 +9,7 @@ export interface IApprovedSnapshotDocument extends Document {
   resumeSnapshot: Record<string, any>;
   coverLetterSnapshot: string;
   answersSnapshot: Array<{ question: string; answer: string }>;
+  inputVersion?: string;
   consentGiven: boolean;
   consentTimestamp: Date;
   ipAddress?: string;
@@ -32,6 +33,7 @@ const ApprovedSnapshotSchema = new Schema<IApprovedSnapshotDocument>(
         answer: { type: String, required: true },
       },
     ],
+    inputVersion: String,
     consentGiven: { type: Boolean, default: true },
     consentTimestamp: { type: Date, default: Date.now },
     ipAddress: { type: String },

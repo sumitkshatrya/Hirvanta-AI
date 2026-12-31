@@ -1,3 +1,4 @@
+import { resolveSearch } from './savedSearch';
 import mongoose from 'mongoose';
 import { JobDiscoveryService } from './JobDiscoveryService';
 import { JobMatchingService } from './JobMatchingService';
@@ -87,7 +88,7 @@ export class AutonomousHunterService {
     this.stats.nextRunAt = new Date(Date.now() + this.intervalMs);
     logger.info(`[AUTOPILOT] Registering durable distributed scheduler (Interval: ${this.intervalMs / 1000}s)`);
 
-    // The API timer owns recurring cycles. Retire schedules created by older releases.
+    // The chosen process owns the lease-guarded timer. Retire legacy Bull schedules.
     if (mongoose.connection.readyState === 1) {
       SchedulerState.findOneAndUpdate(
         { schedulerKey: this.schedulerKey },
@@ -229,7 +230,7 @@ export class AutonomousHunterService {
       const now = new Date();
       const hourStr = new Intl.DateTimeFormat('en-US', {
         hour: 'numeric',
-        hour12: false,
+        hourCycle: 'h23',
         timeZone: wh.timezone || 'UTC',
       }).format(now);
       const currentHour = parseInt(hourStr, 10);
@@ -238,7 +239,7 @@ export class AutonomousHunterService {
       }
       return currentHour >= wh.startHour || currentHour <= wh.endHour;
     } catch {
-      return true;
+      return false;
     }
   }
 
@@ -254,6 +255,9 @@ export class AutonomousHunterService {
     applied: number;
     manualHandoffs: number;
   }> {
+    if (process.env.AUTOPILOT_STOP === 'true') {
+      return { discovered: 0, verified: 0, evaluated: 0, matched: 0, applied: 0, manualHandoffs: 0 };
+    }
     if (targetUserId) {
       if (this.activeUserCycles.has(targetUserId)) {
         logger.info(`[AUTOPILOT] User cycle already in progress for ${targetUserId}, skipping.`);
@@ -273,11 +277,13 @@ export class AutonomousHunterService {
       this.isCycleInProgress = true;
     }
 
+    let leaseLost = false;
     const renewal = targetUserId ? undefined : setInterval(() => {
       SchedulerState.updateOne(
         { schedulerKey: this.schedulerKey, leaseOwner: this.instanceId },
         { $set: { leaseExpiresAt: new Date(Date.now() + 120000) } }
-      ).catch((err) => logger.warn(`Lease renewal failed: ${err.message}`));
+      ).then(result => { if (!result.matchedCount) leaseLost = true; })
+        .catch(() => { leaseLost = true; logger.warn('Lease renewal failed'); });
     }, 30000);
 
     this.stats.lastRunAt = new Date();
@@ -292,21 +298,7 @@ export class AutonomousHunterService {
     let handoffCount = 0;
 
     try {
-      // 1. Discover genuine listings
-      this.stats.currentTask = 'Discovering live job postings';
-      const targetSettings = targetUserId
-        ? await AutomationSettings.findOne({ userId: targetUserId })
-        : null;
-      const discoveryResult = await this.discoveryService.discoverAllJobs(
-        targetSettings?.approvedSources?.length ? (targetSettings.approvedSources as any) : undefined
-      );
-      discoveredCount = discoveryResult.totalDiscovered || 0;
-
-      // 2. Verify stale listings so expired jobs are flagged
-      this.stats.currentTask = 'Verifying listing availability';
-      const verifyResult = await this.discoveryService.verifyActiveListingsBatch(15);
-      verifiedCount = verifyResult.checked;
-
+      const completedQueries = new Set<string>();
       // 3. Load enabled candidates
       const profileFilter = targetUserId ? { userId: targetUserId } : {};
       const candidateProfiles = await CandidateProfile.find(profileFilter);
@@ -321,6 +313,7 @@ export class AutonomousHunterService {
       startOfDay.setHours(0, 0, 0, 0);
 
       for (const profile of candidateProfiles) {
+        if (leaseLost || process.env.AUTOPILOT_STOP === 'true') break;
         try {
           let settings = await AutomationSettings.findOne({ userId: profile.userId });
           if (!settings) {
@@ -342,6 +335,16 @@ export class AutonomousHunterService {
           if (!this.isWithinWorkingHours(settings)) {
             logger.info(`[AUTOPILOT] Outside configured working hours for ${profile.fullName}. Skipping.`);
             continue;
+          }
+
+          const search = await resolveSearch(profile.userId.toString());
+          if (!search.configured || !search.sources.length || (!targetUserId && !search.enabled)) continue;
+          const key = JSON.stringify([search.sources, search.keywords, search.location]);
+          if (!completedQueries.has(key)) {
+            const result = await this.discoveryService.discoverAllJobs(search.sources, search);
+            discoveredCount += result.totalDiscovered;
+            completedQueries.add(key);
+            verifiedCount += (await this.discoveryService.verifyActiveListingsBatch(15)).checked;
           }
 
           // Sync user's Gmail inbox if connected & verified
@@ -390,22 +393,23 @@ export class AutonomousHunterService {
 
           let candidateRemainingAllowance = dailyLimit - todayAppliedCount;
 
-          const sourceFilter =
-            settings.approvedSources && settings.approvedSources.length > 0
-              ? { source: { $in: settings.approvedSources } }
-              : {};
-
-          const activeJobs = await Job.find({
-            isExpired: false,
-            ...sourceFilter,
-          })
-            .sort({ discoveredAt: -1 })
-            .limit(100);
+          const activeJobs = async function* () {
+            const regions = search.indiaFirst ? ['India', { $ne: 'India' }] : [undefined];
+            for (const country of regions) {
+              yield* Job.find({
+                isExpired: false,
+                source: { $in: search.sources },
+                ...search.filter,
+                ...(country ? { country } : {}),
+              }).sort({ discoveredAt: -1, _id: -1 }).cursor({ batchSize: 50 });
+            }
+          };
 
           const existingApplications = await Application.find({ userId: profile.userId }).select('jobId status');
           const appliedJobIdSet = new Set(existingApplications.map((app) => app.jobId.toString()));
 
-          for (const job of activeJobs) {
+          for await (const job of activeJobs()) {
+            if (leaseLost || process.env.AUTOPILOT_STOP === 'true') break;
             if (candidateRemainingAllowance <= 0) break;
             if (appliedJobIdSet.has(job._id.toString())) continue;
 
@@ -426,7 +430,8 @@ export class AutonomousHunterService {
 
               // Only auto-submit if enabled, plan permits autonomous submission, AND requireApprovalBeforeSubmit is false
               if (
-                settings.enabled &&
+                process.env.ENABLE_PROVIDER_SUBMISSION === 'true' && !leaseLost && search.enabled && settings.enabled &&
+                job.employerVerified && job.listingStatus === 'active' &&
                 plan.limits.allowAutonomousSubmission &&
                 !settings.requireApprovalBeforeSubmit
               ) {
@@ -441,6 +446,7 @@ export class AutonomousHunterService {
                 app.notes = 'autopilot';
                 await app.save();
 
+                if (leaseLost) break;
                 const submittedApp = await this.submissionService.submitApplication(app._id.toString());
                 appliedJobIdSet.add(job._id.toString());
 

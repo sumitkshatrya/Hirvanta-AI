@@ -65,21 +65,10 @@ async function bootstrap() {
     if (stopping) return;
     logger.info('Connected to MongoDB database successfully.');
 
-    // 🚀 Start Zero-Click 24/7 Autonomous Job Hunter & Application Engine
-    const { AutonomousHunterService } = await import('./services/AutonomousHunterService');
-    AutonomousHunterService.getInstance().startAutopilotLoop(10 * 60 * 1000); // Discovers and applies 24/7 every 10 minutes
-
-    // Seed live public ATS/board listings asynchronously on fresh deployments so UI loads jobs immediately
-    Job.countDocuments({ isExpired: false })
-      .then((count) => {
-        if (count === 0) {
-          logger.info('No active jobs in database yet — starting non-blocking initial live discovery warm-up...');
-          new JobDiscoveryService().discoverAllJobs().catch((err) => {
-            logger.warn(`Initial discovery warm-up notice: ${err.message}`);
-          });
-        }
-      })
-      .catch(() => {});
+    if ((process.env.AUTOPILOT_OWNER || 'api') === 'api') {
+      const { AutonomousHunterService } = await import('./services/AutonomousHunterService');
+      AutonomousHunterService.getInstance().startAutopilotLoop(10 * 60 * 1000);
+    }
   };
 
   const shutdown = async () => {
@@ -88,7 +77,7 @@ async function bootstrap() {
     logger.info('Shutting down API server gracefully...');
     const { AutonomousHunterService } = await import('./services/AutonomousHunterService');
     const { QueueService } = await import('./services/QueueService');
-    AutonomousHunterService.getInstance().stopAutopilotLoop();
+    if ((process.env.AUTOPILOT_OWNER || 'api') === 'api') AutonomousHunterService.getInstance().stopAutopilotLoop();
     await QueueService.getInstance().shutdown();
     server.close(async () => {
       await mongoose.disconnect();

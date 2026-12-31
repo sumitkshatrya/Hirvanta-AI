@@ -2,9 +2,9 @@ export type UserRole = 'individual' | 'saas_customer' | 'admin' | 'organization_
 
 export type SubscriptionTier = 'free' | 'starter' | 'pro' | 'premium' | 'enterprise' | 'custom';
 
-export type WorkplaceType = 'remote' | 'hybrid' | 'onsite' | 'any';
+export type WorkplaceType = 'unknown' | 'remote' | 'hybrid' | 'onsite' | 'any';
 
-export type EmploymentType = 'full_time' | 'contract' | 'part_time' | 'internship';
+export type EmploymentType = 'unknown' | 'full_time' | 'contract' | 'part_time' | 'internship';
 
 export type ExperienceLevel = 'fresher' | 'internship' | 'junior' | 'mid' | 'senior' | 'lead' | 'executive';
 
@@ -150,6 +150,9 @@ export interface INormalizedJob {
   description: string;
   requirements: string[];
   skillsRequired: string[];
+  inferredSkills?: string[];
+  rawLocation?: string;
+  fieldSources?: Record<string, string>;
   benefits?: string[];
   applicationUrl: string;
   applicationMethod?: SubmissionMethod | 'external_redirect';
@@ -385,6 +388,7 @@ export interface IAutomationSettings {
   workingHours?: IWorkingHoursConfig;
   sendRecruiterOutreach: boolean;
   sendWhatsAppAlerts: boolean;
+  importLinkedInAlerts?: boolean;
   sendEmailAlerts?: boolean;
   notificationEmail?: string;
   requireApprovalBeforeSubmit: boolean; // default false for autonomous
@@ -443,6 +447,9 @@ export interface IStartupVacancy {
   salaryLpaMin?: number;
   salaryLpaMax?: number;
   skillsRequired: string[];
+  inferredSkills?: string[];
+  rawLocation?: string;
+  fieldSources?: Record<string, string>;
   applicationUrl: string;
   applicationMethod: string;
   source: JobSource;

@@ -165,11 +165,23 @@ export class AuthController {
       }
       // Sign OAuth state JWT to prevent CSRF / account takeover
       const signedState = jwt.sign({ userId, purpose: 'gmail_oauth' }, config.jwtSecret, { expiresIn: '15m' });
-      const authUrl = GoogleOAuthService.getInstance().getAuthUrl(signedState);
+      const authUrl = GoogleOAuthService.getInstance().getAuthUrl(signedState, req.query.mode === 'readonly');
       res.json({ success: true, authUrl });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message });
     }
+  }
+
+  public static async revokeGoogle(req: AuthenticatedRequest, res: Response) {
+    const accounts = await EmailAccount.find({ userId: req.userId, provider: 'gmail', isActive: true });
+    const revoked = await Promise.allSettled(accounts.map(async account => {
+      await EmailAccount.updateOne({ _id: account._id, userId: req.userId }, {
+        $set: { isActive: false, isVerified: false },
+        $unset: { accessTokenEncrypted: 1, refreshTokenEncrypted: 1, tokenExpiresAt: 1 },
+      });
+      await GoogleOAuthService.getInstance().clientFromAccount(account).revokeCredentials();
+    }));
+    res.json({ success: revoked.every(item => item.status === 'fulfilled') });
   }
 
   public static async getGoogleStatus(req: AuthenticatedRequest, res: Response): Promise<void> {

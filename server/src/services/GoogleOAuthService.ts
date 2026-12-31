@@ -33,13 +33,12 @@ export class GoogleOAuthService {
   /**
    * Generates authorization URL for Google / Gmail connection
    */
-  public getAuthUrl(userId?: string): string {
+  public getAuthUrl(userId?: string, readOnly = false): string {
     const oauth2Client = this.getOAuth2Client();
 
     const scopes = [
       'https://www.googleapis.com/auth/userinfo.email',
-      'https://www.googleapis.com/auth/userinfo.profile',
-      'https://www.googleapis.com/auth/gmail.send',
+      ...(readOnly ? [] : ['https://www.googleapis.com/auth/gmail.send']),
       'https://www.googleapis.com/auth/gmail.readonly',
     ];
 
@@ -169,8 +168,13 @@ export class GoogleOAuthService {
           await account.save();
           logger.info(`Refreshed Google OAuth token for ${account.emailAddress}`);
         } catch (err: any) {
-          logger.warn(`Failed to refresh Google OAuth token: ${err.message}`);
-          throw new Error(`Google OAuth token refresh failed — please reconnect Gmail: ${err.message}`);
+          if (err.response?.data?.error === 'invalid_grant') {
+            account.isVerified = false;
+            account.isActive = false;
+            account.verificationError = 'Google authorization expired. Reconnect Gmail.';
+            await account.save();
+          }
+          throw new Error('Google OAuth refresh failed. Reconnect Gmail.');
         }
       }
     }

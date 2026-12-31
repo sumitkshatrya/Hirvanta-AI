@@ -59,6 +59,18 @@ export const AutomationSettingsPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
+  const [preview, setPreview] = useState<string>('Loading saved search...');
+  const [sources, setSources] = useState<any[] | null>(null);
+  const [links, setLinks] = useState<string[] | null>(null);
+  const [reviewUrl, setReviewUrl] = useState('');
+  const [reviewError, setReviewError] = useState('');
+  const zone = settings.workingHours?.timezone || 'UTC';
+  const displayDate = (date?: string) => {
+    if (!date) return 'No run recorded';
+    try { return new Date(date).toLocaleString(undefined, { timeZone: zone }); }
+    catch { return 'Check time zone'; }
+  };
+
   const loadControlCenter = async () => {
     try {
       const [settingsRes, statusRes, metricsRes, actRes] = await Promise.allSettled([
@@ -88,6 +100,16 @@ export const AutomationSettingsPage: React.FC = () => {
 
   useEffect(() => {
     loadControlCenter();
+    api.get('/jobs/preferences').then(({ data }) => {
+      const search = data.preferences[0];
+      const terms = search ? [...search.titles, ...search.skills] : [];
+      setPreview(terms.length ? [...terms, ...search.locations].join(' / ') :
+        'Save a title or skill in Discover Jobs. Without a saved search, your profile titles are used.');
+    }).catch(() => setPreview('Saved search unavailable.'));
+    api.get('/jobs/sources/health').then(({ data }) => setSources(data.sources))
+      .catch(() => setSources(null));
+    api.get('/jobs/linkedin-reviews').then(({ data }) => setLinks(data.links))
+      .catch(() => setReviewError('Review links unavailable.'));
   }, []);
 
   const handleToggleAutopilot = async (enabled: boolean) => {
@@ -211,27 +233,78 @@ export const AutomationSettingsPage: React.FC = () => {
           </div>
         </div>
 
+        <section className="space-y-2 text-sm break-words" aria-label="Discovery and review">
+          <h2 className="font-semibold">Saved search</h2>
+          <p>{preview}</p>
+          <p>Last personal run ({zone}) {displayDate(autopilot?.lastUserRunAt)}</p>
+          <p>Next scheduler check ({zone}) {settings.enabled ? displayDate(autopilot?.nextRunAt) : 'Paused'}</p>
+          <details>
+            <summary className="cursor-pointer">Public source health</summary>
+            {!sources?.length && <p>No source results available.</p>}
+            {sources?.map(row => <p key={row.source}>
+              {row.source} / {row.lastOutcome || row.status} / {row.lastDiscoveredCount} listings /
+              Last success {displayDate(row.lastSuccessAt)} {row.lastError}
+              {row.nextRetryAt && ' / Retry after ' + displayDate(row.nextRetryAt)}
+            </p>)}
+          </details>
+          <a className="underline" href="/applications">Review application handoffs</a>
+          <h2 className="font-semibold">LinkedIn manual review</h2>
+          <label className="block">
+            <input type="checkbox" checked={!!settings.importLinkedInAlerts}
+              onChange={event => setSettings({ ...settings, importLinkedInAlerts: event.target.checked })} />
+            {' '}Import job alert links from my connected Gmail when syncing. Save settings to confirm.
+          </label>
+          <div className="flex flex-wrap gap-4">
+            <button type="button" className="underline" onClick={async () => {
+              try { window.location.assign((await api.get('/auth/google/url?mode=readonly')).data.authUrl); }
+              catch { setReviewError('Gmail connection unavailable.'); }
+            }}>Connect Gmail for reading</button>
+            <button type="button" className="underline" onClick={async () => {
+              try {
+                const result = await api.post('/auth/google/revoke');
+                setReviewError(result.data.success ? 'Gmail disconnected.' : 'Check Google account permissions to finish revocation.');
+              } catch { setReviewError('Unable to disconnect Gmail.'); }
+            }}>Disconnect Gmail</button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input type="url" aria-label="LinkedIn job URL" placeholder="https://www.linkedin.com/jobs/view/..."
+              className="min-w-0 flex-1 rounded p-2 bg-slate-800" value={reviewUrl} onChange={event => setReviewUrl(event.target.value)} />
+            <button type="button" className="underline" onClick={async () => {
+              try {
+                const result = await api.post('/jobs/linkedin-reviews', { url: reviewUrl });
+                setLinks(result.data.links);
+                setReviewUrl('');
+                setReviewError('');
+              } catch { setReviewError('Could not save link. Check the LinkedIn job URL and try again.'); }
+            }}>Save for review</button>
+          </div>
+          <p role="status">{reviewError || (links === null ? 'Loading links...' : !links.length ? 'No job links saved.' : '')}</p>
+          {links?.map(link => <a className="block underline" key={link} href={link} rel="noopener noreferrer" target="_blank">
+            Review LinkedIn job {link.split('/').pop()}
+          </a>)}
+        </section>
+
         {/* Live Counters */}
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs pt-2 border-t border-slate-800/70">
           <div className="p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80">
             <span className="text-[10px] text-slate-500 block">Jobs Discovered</span>
-            <span className="text-base font-bold text-adaptive text-white font-mono">{metrics?.jobsDiscovered ?? 0}</span>
+            <span className="text-base font-bold text-adaptive text-white font-mono">{metrics?.jobsDiscovered ?? 'Unavailable'}</span>
           </div>
           <div className="p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80">
             <span className="text-[10px] text-slate-500 block">Jobs Matched</span>
-            <span className="text-base font-bold text-indigo-400 font-mono">{metrics?.eligibleJobs ?? 0}</span>
+            <span className="text-base font-bold text-indigo-400 font-mono">{metrics?.eligibleJobs ?? 'Unavailable'}</span>
           </div>
           <div className="p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80">
             <span className="text-[10px] text-slate-500 block">Submitted</span>
-            <span className="text-base font-bold text-emerald-400 font-mono">{metrics?.applicationsSubmitted ?? 0}</span>
+            <span className="text-base font-bold text-emerald-400 font-mono">{metrics?.applicationsSubmitted ?? 'Unavailable'}</span>
           </div>
           <div className="p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80">
             <span className="text-[10px] text-slate-500 block">Failed</span>
-            <span className="text-base font-bold text-rose-400 font-mono">{metrics?.failedSubmissions ?? 0}</span>
+            <span className="text-base font-bold text-rose-400 font-mono">{metrics?.failedSubmissions ?? 'Unavailable'}</span>
           </div>
           <div className="p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80">
             <span className="text-[10px] text-slate-500 block">Pending Handoffs</span>
-            <span className="text-base font-bold text-amber-400 font-mono">{metrics?.pendingManualHandoffs ?? 0}</span>
+            <span className="text-base font-bold text-amber-400 font-mono">{metrics?.pendingManualHandoffs ?? 'Unavailable'}</span>
           </div>
           <div className="p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80">
             <span className="text-[10px] text-slate-500 block">Worker Mode</span>

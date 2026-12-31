@@ -7,6 +7,19 @@ import { Job } from '../src/models/Job';
 describe('Autonomous Job Discovery Connectors & Listing Verification', () => {
   const service = new JobDiscoveryService();
 
+  it('keeps missing terms unknown for a London designer and an unlocated listing', async () => {
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { jobs: ['London', undefined].map((name, id) => ({
+      id: id + 1, title: 'Designer', location: { name }, content: 'Create illustrations.',
+      absolute_url: 'https://boards.greenhouse.io/acme/jobs/' + (id + 1),
+    })) } });
+    const jobs = await service.fetchGreenhouseSampleJobs('acme');
+    expect(jobs.map(job => job.location)).toEqual(['London', 'unknown']);
+    for (const job of jobs) {
+      expect(job).toMatchObject({ country: 'unknown', workplaceType: 'unknown',
+        employmentType: 'unknown', benefits: [], requirements: [], skillsRequired: [] });
+    }
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -115,7 +128,7 @@ describe('Autonomous Job Discovery Connectors & Listing Verification', () => {
     expect(gh).toHaveLength(1);
     expect(gh[0].source).toBe('greenhouse');
     expect(gh[0].applicationMethod).toBe('greenhouse_api');
-    expect(gh[0].skillsRequired).toContain('Node.js');
+    expect(gh[0].inferredSkills).toContain('Node.js');
     expect(gh[0].rawData?.boardToken).toBe('acme');
 
     expect(lv).toHaveLength(1);
@@ -196,34 +209,13 @@ describe('Autonomous Job Discovery Connectors & Listing Verification', () => {
     const naukriJobs = await service.fetchNaukriJobs();
     expect(naukriJobs).toEqual([]);
 
-    const remotiveJobs = await service.fetchRemotiveJobs();
-    expect(remotiveJobs).toEqual([]);
+    await expect(service.fetchRemotiveJobs()).rejects.toThrow('Provider unavailable');
   });
 
-  it('should parse LinkedIn public guest search HTML with dynamic keywords and location', async () => {
-    const getSpy = vi.spyOn(axios, 'get').mockResolvedValueOnce({
-      data: `
-        <ul>
-          <li>
-            <h3 class="base-search-card__title">Senior TypeScript Engineer</h3>
-            <h4 class="base-search-card__subtitle"><a href="#">CloudScale Labs</a></h4>
-            <span class="job-search-card__location">Bengaluru, India</span>
-            <a class="base-card__full-link" href="https://www.linkedin.com/jobs/view/987654321?tracking=abc">View</a>
-          </li>
-        </ul>
-      `,
-    } as any);
-
-    const linkedInJobs = await service.fetchLinkedInJobs('TypeScript Engineer', 'India');
-    expect(getSpy).toHaveBeenCalledWith(
-      expect.stringContaining('keywords=TypeScript%20Engineer&location=India'),
-      expect.any(Object)
-    );
-    expect(linkedInJobs).toHaveLength(1);
-    expect(linkedInJobs[0].source).toBe('linkedin');
-    expect(linkedInJobs[0].title).toBe('Senior TypeScript Engineer');
-    expect(linkedInJobs[0].company).toBe('CloudScale Labs');
-    expect(linkedInJobs[0].applicationUrl).toBe('https://www.linkedin.com/jobs/view/987654321');
+  it('never requests the LinkedIn guest feed', async () => {
+    const get = vi.spyOn(axios, 'get').mockRejectedValue(new Error('offline'));
+    expect(await service.fetchLinkedInJobs('Designer', 'London')).toEqual([]);
+    expect(get).not.toHaveBeenCalled();
   });
 
   it('should deduplicate and batch-save discovered jobs in a single MongoDB bulkWrite', async () => {

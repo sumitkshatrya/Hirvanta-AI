@@ -9,6 +9,10 @@ export interface IJobSourceHealthDocument extends Document {
   consecutiveFailures: number;
   avgLatencyMs: number;
   lastLatencyMs?: number;
+  lastAttemptAt?: Date;
+  nextRetryAt?: Date;
+  nextPage?: number;
+  lastOutcome?: string;
   lastSuccessAt?: Date;
   lastFailureAt?: Date;
   lastError?: string;
@@ -33,6 +37,10 @@ const JobSourceHealthSchema = new Schema<IJobSourceHealthDocument>(
     consecutiveFailures: { type: Number, default: 0 },
     avgLatencyMs: { type: Number, default: 0 },
     lastLatencyMs: { type: Number },
+    lastAttemptAt: Date,
+    nextRetryAt: Date,
+    nextPage: { type: Number, min: 1 },
+    lastOutcome: { type: String, enum: ['success', 'partial', 'failed'] },
     lastSuccessAt: { type: Date },
     lastFailureAt: { type: Date },
     lastError: { type: String },

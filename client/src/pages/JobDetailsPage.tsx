@@ -1,3 +1,4 @@
+import { ListingEvidence } from '../components/ListingEvidence';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
@@ -295,12 +296,13 @@ export const JobDetailsPage: React.FC = () => {
           <div className="p-3 rounded-xl surface-subpanel bg-slate-950/60 border border-slate-800/80">
             <span className="text-[10px] uppercase text-slate-500 block">Last Verified</span>
             <span className="font-semibold text-adaptive text-slate-200 mt-0.5 block">
-              {job.lastVerifiedAt ? new Date(job.lastVerifiedAt).toLocaleString() : 'At ingestion'}
+              {job.verificationHttpStatus && job.lastVerifiedAt ? new Date(job.lastVerifiedAt).toLocaleString() : 'Not checked'}
             </span>
           </div>
         </div>
 
         {/* Skills */}
+        <ListingEvidence job={job} />
         {job.skillsRequired?.length > 0 && (
           <div className="space-y-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Extracted Skills</h3>

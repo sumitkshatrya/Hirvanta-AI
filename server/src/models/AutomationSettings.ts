@@ -8,6 +8,8 @@ export interface IAutomationSettingsDocument extends Document {
   discoveryFrequencyHours: number;
   autoApplyThreshold: number;
   dailyApplicationLimit: number;
+  quotaDay?: string;
+  quotaAttempts?: string[];
   dailyEmailOutreachLimit: number;
   dailyWhatsAppLimit: number;
   scoringWeights: IScoringWeights;
@@ -16,6 +18,7 @@ export interface IAutomationSettingsDocument extends Document {
   workingHours: IWorkingHoursConfig;
   sendRecruiterOutreach: boolean;
   sendWhatsAppAlerts: boolean;
+  importLinkedInAlerts: boolean;
   sendEmailAlerts: boolean;
   notificationEmail?: string;
   requireApprovalBeforeSubmit: boolean;
@@ -31,6 +34,8 @@ const AutomationSettingsSchema = new Schema<IAutomationSettingsDocument>(
     enabled: { type: Boolean, default: false, index: true },
     discoveryFrequencyHours: { type: Number, default: 1 },
     autoApplyThreshold: { type: Number, default: 75 },
+    quotaDay: String,
+    quotaAttempts: { type: [String], default: undefined, select: false },
     dailyApplicationLimit: { type: Number, default: 30 },
     dailyEmailOutreachLimit: { type: Number, default: 15 },
     dailyWhatsAppLimit: { type: Number, default: 10 },
@@ -59,6 +64,7 @@ const AutomationSettingsSchema = new Schema<IAutomationSettingsDocument>(
     },
     sendRecruiterOutreach: { type: Boolean, default: false },
     sendWhatsAppAlerts: { type: Boolean, default: false },
+    importLinkedInAlerts: { type: Boolean, default: false },
     sendEmailAlerts: { type: Boolean, default: true },
     notificationEmail: { type: String },
     requireApprovalBeforeSubmit: { type: Boolean, default: false },

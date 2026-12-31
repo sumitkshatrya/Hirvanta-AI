@@ -86,7 +86,7 @@ export class JobMatchingService {
     const effectiveJobSkills =
       jobSpecifiedSkills.length > 0
         ? jobSpecifiedSkills
-        : this.extractSkillsFromText(fullJobText);
+        : job.inferredSkills?.length ? job.inferredSkills : this.extractSkillsFromText(fullJobText);
 
     const matchedSkillsRaw: string[] = [];
     const missingSkillsRaw: string[] = [];
@@ -167,7 +167,7 @@ export class JobMatchingService {
       keywordsScore;
 
     // Optional vector embedding similarity adjustment
-    const vectorSimilarity = await this.computeVectorSimilarity(profile, job);
+    const vectorSimilarity = isEligible ? await this.computeVectorSimilarity(profile, job) : undefined;
     if (vectorSimilarity !== undefined) {
       totalScore = Math.round(totalScore * 0.8 + vectorSimilarity * 100 * 0.2);
     }
@@ -440,16 +440,15 @@ export class JobMatchingService {
 
     // Salary expectation check with INR annual / LPA normalization
     if (profile.preferences?.minSalary && profile.preferences.minSalary > 0) {
-      const candCurrency = (profile.preferences.currency || 'USD').toUpperCase();
-      const fxToInr: Record<string, number> = { INR: 1, USD: 84, EUR: 91, GBP: 106, CAD: 61, AUD: 55, SGD: 63 };
-      const candMinInr = Math.round(profile.preferences.minSalary * (fxToInr[candCurrency] || 84));
-      const jobMaxInr =
-        job.salaryAnnualInrMax ||
-        (job.salaryMax ? Math.round(job.salaryMax * (fxToInr[(job.salaryCurrency || 'USD').toUpperCase()] || 84)) : undefined);
-
-      if (jobMaxInr && jobMaxInr < candMinInr) {
+      const currency = profile.preferences.currency?.toUpperCase();
+      const minimum = profile.preferences.minSalary;
+      const maximum = currency && currency === job.salaryCurrency?.toUpperCase()
+        ? (currency === 'INR' ? job.salaryAnnualInrMax || job.salaryMax : job.salaryMax)
+        : undefined;
+      if (maximum && maximum < minimum) {
         salaryCompatible = false;
-        const reason = `Listed max salary (~INR ${(jobMaxInr / 100000).toFixed(1)} LPA) is below candidate minimum (~INR ${(candMinInr / 100000).toFixed(1)} LPA)`;
+        const format = (n: number) => currency === 'INR' ? (n / 100000).toFixed(1) + ' LPA' : currency + ' ' + n;
+        const reason = 'Listed maximum ' + format(maximum) + ' is below candidate minimum ' + format(minimum);
         return {
           isEligible: false,
           eligibilityReason: reason,
@@ -463,7 +462,7 @@ export class JobMatchingService {
 
     if (
       job.country &&
-      job.country !== 'Worldwide' &&
+      job.country !== 'Worldwide' && job.country !== 'unknown' &&
       profile.country !== job.country &&
       !(profile.preferences?.desiredCountries || []).some(
         (c) => c.toLowerCase().includes((job.country || '').toLowerCase())

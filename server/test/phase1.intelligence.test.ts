@@ -21,7 +21,7 @@ describe('Phase 1 – India-First Job Intelligence Engine', () => {
     vi.restoreAllMocks();
   });
 
-  it('should normalize LPA, INR, monthly INR, and USD compensation into Annual INR and LPA', () => {
+  it('should normalize LPA, INR, monthly INR, and preserve USD without synthetic FX', () => {
     const lpaRes = discovery.normalizeCompensation(undefined, undefined, undefined, 'CTC: 6 - 12 LPA for freshers');
     expect(lpaRes.salaryCurrency).toBe('INR');
     expect(lpaRes.salaryAnnualInrMin).toBe(600000);
@@ -36,8 +36,8 @@ describe('Phase 1 – India-First Job Intelligence Engine', () => {
 
     const usdRes = discovery.normalizeCompensation(100000, 120000, 'USD', '');
     expect(usdRes.salaryCurrency).toBe('USD');
-    expect(usdRes.salaryAnnualInrMin).toBe(8400000);
-    expect(usdRes.salaryLpaMin).toBe(84);
+    expect(usdRes.salaryAnnualInrMin).toBeUndefined();
+    expect(usdRes.salaryLpaMin).toBeUndefined();
   });
 
   it('should detect Indian tech hubs as country=India and extract fresher-friendly metadata', () => {

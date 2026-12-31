@@ -36,6 +36,9 @@ export interface IJobDocument extends Document {
   description: string;
   requirements: string[];
   skillsRequired: string[];
+  inferredSkills?: string[];
+  rawLocation?: string;
+  fieldSources?: Record<string, string>;
   benefits: string[];
   applicationUrl: string;
   applicationMethod: SubmissionMethod | 'external_redirect';
@@ -49,7 +52,7 @@ export interface IJobDocument extends Document {
   listingStatus: ListingStatus;
   postingDate?: Date;
   discoveredAt: Date;
-  lastVerifiedAt: Date;
+  lastVerifiedAt?: Date;
   expiresAt?: Date;
   verificationHttpStatus?: number;
   rawData?: Record<string, any>;
@@ -74,14 +77,14 @@ const JobSchema = new Schema<IJobDocument>(
     country: { type: String, required: true, index: true },
     workplaceType: {
       type: String,
-      enum: ['remote', 'hybrid', 'onsite', 'any'],
-      default: 'remote',
+      enum: ['unknown', 'remote', 'hybrid', 'onsite', 'any'],
+      default: 'unknown',
       index: true,
     },
     employmentType: {
       type: String,
-      enum: ['full_time', 'contract', 'part_time', 'internship'],
-      default: 'full_time',
+      enum: ['unknown', 'full_time', 'contract', 'part_time', 'internship'],
+      default: 'unknown',
       index: true,
     },
     experienceLevel: {
@@ -105,6 +108,9 @@ const JobSchema = new Schema<IJobDocument>(
     companyId: { type: Schema.Types.ObjectId, ref: 'Company', index: true },
     description: { type: String, required: true },
     requirements: [{ type: String }],
+    inferredSkills: [String],
+    rawLocation: String,
+    fieldSources: Schema.Types.Mixed,
     skillsRequired: [{ type: String, index: true }],
     benefits: [{ type: String }],
     applicationUrl: { type: String, required: true },
@@ -133,12 +139,12 @@ const JobSchema = new Schema<IJobDocument>(
     listingStatus: {
       type: String,
       enum: ['active', 'expired', 'unverified'],
-      default: 'active',
+      default: 'unverified',
       index: true,
     },
     postingDate: { type: Date },
     discoveredAt: { type: Date, default: Date.now, index: true },
-    lastVerifiedAt: { type: Date, default: Date.now, index: true },
+    lastVerifiedAt: { type: Date, index: true },
     expiresAt: { type: Date },
     verificationHttpStatus: { type: Number },
     rawData: { type: Schema.Types.Mixed },

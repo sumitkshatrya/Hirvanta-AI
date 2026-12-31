@@ -43,6 +43,7 @@ export interface RawJobPayload {
   description: string;
   requirements: string[];
   skillsRequired: string[];
+  inferredSkills?: string[];
   benefits: string[];
   applicationUrl: string;
   applicationMethod?: SubmissionMethod | 'external_redirect';
@@ -71,7 +72,51 @@ export const DEFAULT_COMPANY_BOARDS = {
   ],
 };
 
+function employment(value: unknown): EmploymentType {
+  switch (String(value).toLowerCase().replace(/[\s_-]/g, '')) {
+    case 'fulltime': return 'full_time';
+    case 'parttime': return 'part_time';
+    case 'contract': return 'contract';
+    case 'intern': case 'internship': return 'internship';
+    default: return 'unknown';
+  }
+}
+
+function workMode(value: string = ''): WorkplaceType {
+  if (/\bhybrid\b/i.test(value)) return 'hybrid';
+  if (/\bon[- ]?site\b/i.test(value)) return 'onsite';
+  return /\bremote\b/i.test(value) ? 'remote' : 'unknown';
+}
+
+function listingEvidence(job: RawJobPayload) {
+  return {
+    rawLocation: job.location === 'unknown' ? undefined : job.location,
+    inferredSkills: job.inferredSkills || [],
+    fieldSources: Object.fromEntries(
+      (['location', 'workplaceType', 'employmentType'] as const)
+        .filter(key => job[key] !== 'unknown').map(key => [key, job.source])
+    ),
+  };
+}
+
+export function sourceFailure(error: any, now = Date.now()) {
+  const status = error?.response?.status;
+  const message = status === 429 ? 'Rate limited' : status === 401 || status === 403 ? 'Authorization required'
+    : ['ECONNABORTED', 'ETIMEDOUT'].includes(error?.code) ? 'Timed out'
+    : error?.message === 'Invalid feed' ? 'Invalid feed' : 'Provider unavailable';
+  const retry = error?.response?.headers?.['retry-after'];
+  const retryAt = retry && (/^\d+$/.test(retry) ? now + Number(retry) * 1000 : Date.parse(retry));
+  return Object.assign(new Error(message), { retryAt: Number.isFinite(retryAt) ? retryAt : undefined });
+}
+
 export class JobDiscoveryService {
+  public async discoverForUser(userId: string, requested?: JobSource[]) {
+    const { resolveSearch } = await import('./savedSearch');
+    const search = await resolveSearch(userId);
+    const sources = search.sources.filter(source => !requested || requested.includes(source));
+    return this.discoverAllJobs(search.configured ? sources : [], search);
+  }
+
   /**
    * Loads configurable ATS board slugs from ConnectorConfiguration or falls back to curated registry.
    */
@@ -108,14 +153,15 @@ export class JobDiscoveryService {
     const sourceBreakdown: Record<string, { discovered: number; newCount: number; status: string; errorMessage?: string }> = {};
 
     const [ghSlugs, leverSlugs, ashbySlugs, workableSlugs] = await Promise.all([
-      this.resolveBoardSlugs('greenhouse'),
-      this.resolveBoardSlugs('lever'),
-      this.resolveBoardSlugs('ashby'),
-      this.resolveBoardSlugs('workable'),
+      !approvedSources || approvedSources.includes('greenhouse') ? this.resolveBoardSlugs('greenhouse') : [],
+      !approvedSources || approvedSources.includes('lever') ? this.resolveBoardSlugs('lever') : [],
+      !approvedSources || approvedSources.includes('ashby') ? this.resolveBoardSlugs('ashby') : [],
+      !approvedSources || approvedSources.includes('workable') ? this.resolveBoardSlugs('workable') : [],
     ]);
 
+    let nextPage: number | undefined;
     const sourceRunners: Array<{ source: JobSource; fn: () => Promise<RawJobPayload[]> }> = [
-      { source: 'remotive', fn: () => this.fetchRemotiveJobs('software-dev', 60) },
+      { source: 'remotive', fn: () => this.fetchRemotiveJobs(searchPrefs?.keywords ? '' : 'software-dev', 60, searchPrefs?.keywords) },
       ...ghSlugs.map((slug) => ({
         source: 'greenhouse' as JobSource,
         fn: () => this.fetchGreenhouseSampleJobs(slug),
@@ -130,17 +176,19 @@ export class JobDiscoveryService {
       })),
       ...workableSlugs.map((slug) => ({
         source: 'workable' as JobSource,
-        fn: () => this.fetchWorkableJobs(slug),
+        fn: () => this.fetchWorkableJobs(slug, searchPrefs),
       })),
-      { source: 'arbeitnow', fn: () => this.fetchArbeitnowJobs() },
+      { source: 'arbeitnow', fn: async () => {
+        const health = await JobSourceHealth.findOne({ source: 'arbeitnow' }).lean();
+        const page = await this.arbeitnowPages(health?.nextPage || 1);
+        nextPage = page.next;
+        return page.jobs;
+      } },
       { source: 'jobicy', fn: () => this.fetchJobicyJobs() },
       { source: 'remoteok', fn: () => this.fetchRemoteOKJobs() },
       { source: 'weworkremotely', fn: () => this.fetchWeWorkRemotelyJobs() },
       { source: 'internshala', fn: () => this.fetchInternshalaJobs() },
-      {
-        source: 'linkedin',
-        fn: () => this.fetchLinkedInJobs(searchPrefs?.keywords, searchPrefs?.location),
-      },
+
       { source: 'wellfound', fn: () => this.fetchWellfoundJobs() },
       { source: 'ycombinator', fn: () => this.fetchYCombinatorJobs() },
       { source: 'ycombinator', fn: () => this.fetchHackerNewsStartupJobs() },
@@ -148,8 +196,12 @@ export class JobDiscoveryService {
     ];
 
     const allowedSet =
-      approvedSources && approvedSources.length > 0 ? new Set<string>(approvedSources) : null;
-    const activeRunners = sourceRunners.filter((r) => !allowedSet || allowedSet.has(r.source));
+      approvedSources ? new Set<string>(approvedSources) : null;
+    const candidates = sourceRunners.filter(r => !allowedSet || allowedSet.has(r.source));
+    if (!candidates.length) return { totalDiscovered, totalNew, sourceBreakdown };
+    const delayed = await JobSourceHealth.find({ nextRetryAt: { $gt: new Date() } }).select('source').lean();
+    const activeRunners = candidates.filter(r => !delayed.some(item => item.source === r.source));
+    const retries = new Map<string, number>();
 
     const runnerResults = await Promise.allSettled(
       activeRunners.map(async (runner) => {
@@ -180,7 +232,9 @@ export class JobDiscoveryService {
         latencyBySource[runner.source] = latencyBySource[runner.source] || [];
         latencyBySource[runner.source].push(settled.value.latencyMs);
       } else {
-        const errMsg = settled.reason?.message || String(settled.reason);
+        const errMsg = 'retryAt' in Object(settled.reason)
+          ? settled.reason.message : sourceFailure(settled.reason).message;
+        retries.set(runner.source, Math.max(retries.get(runner.source) || 0, settled.reason?.retryAt || 0));
         logger.error(`Error in live discovery source ${runner.source}: ${errMsg}`);
         sourceBreakdown[runner.source].status = 'failed';
         sourceBreakdown[runner.source].errorMessage = errMsg;
@@ -195,7 +249,8 @@ export class JobDiscoveryService {
         const addedForSource = bulkStats.insertedBySource[src] || 0;
         stats.newCount += addedForSource;
         const syncStatus =
-          stats.discovered > 0 ? 'success' : stats.status === 'failed' ? 'failed' : 'partial';
+          stats.status !== 'failed' ? 'success' : latencyBySource[src]?.length ? 'partial' : 'failed';
+        stats.status = syncStatus;
         await ConnectorConfiguration.findOneAndUpdate(
           { source: src },
           {
@@ -207,7 +262,7 @@ export class JobDiscoveryService {
             $set: {
               lastSyncAt: new Date(),
               lastSyncStatus: syncStatus,
-              errorMessage: syncStatus === 'failed' ? stats.errorMessage : undefined,
+              errorMessage: stats.errorMessage || null,
             },
             $inc: { jobsFetchedTotal: addedForSource },
           },
@@ -236,13 +291,18 @@ export class JobDiscoveryService {
           { source: src },
           {
             $set: {
-              status: healthStatus,
+              status: stats.errorMessage === 'Authorization required' ? 'requires_credentials' : healthStatus,
+              lastAttemptAt: new Date(),
+              lastOutcome: syncStatus,
+              ...(src === 'arbeitnow' && isSuccess && nextPage ? { nextPage } : {}),
+              nextRetryAt: isSuccess ? null : new Date(Math.max(retries.get(src) || 0,
+                Date.now() + Math.min(3600000, 30000 * 2 ** Math.min(consecutiveFailures, 7)) + Math.random() * 5000)),
               consecutiveFailures,
               lastLatencyMs: avgRunLatency,
               avgLatencyMs: prevHealth?.avgLatencyMs
                 ? Math.round((prevHealth.avgLatencyMs + avgRunLatency) / 2)
                 : avgRunLatency,
-              ...(isSuccess ? { lastSuccessAt: new Date(), lastError: undefined } : { lastFailureAt: new Date(), lastError: stats.errorMessage || 'No jobs returned' }),
+              ...(isSuccess ? { lastSuccessAt: new Date(), lastError: null } : { lastFailureAt: new Date(), lastError: stats.errorMessage || 'No jobs returned' }),
               lastDiscoveredCount: stats.discovered,
               lastInsertedCount: addedForSource,
               totalChecks,
@@ -262,15 +322,18 @@ export class JobDiscoveryService {
   /**
    * Remotive Official Public API Connector
    */
-  public async fetchRemotiveJobs(category = 'software-dev', limit = 50): Promise<RawJobPayload[]> {
+  public async fetchRemotiveJobs(category = 'software-dev', limit = 50, keywords?: string): Promise<RawJobPayload[]> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (category) params.set('category', category);
+    if (keywords) params.set('search', keywords.slice(0, 100));
     try {
-      const response = await axios.get(`https://remotive.com/api/remote-jobs?category=${category}&limit=${limit}`, {
+      const response = await axios.get('https://remotive.com/api/remote-jobs?' + params, {
         timeout: 10000,
         headers: { 'User-Agent': 'HirvantaAI/1.0' },
       });
 
       if (!response.data || !Array.isArray(response.data.jobs)) {
-        return [];
+        throw new Error('Invalid feed');
       }
 
       return response.data.jobs.map((item: any): RawJobPayload => {
@@ -282,17 +345,18 @@ export class JobDiscoveryService {
           source: 'remotive',
           title: item.title,
           company: item.company_name,
-          location: item.candidate_required_location || 'Worldwide (Remote)',
-          country: item.candidate_required_location?.toLowerCase().includes('usa') ? 'United States' : (item.candidate_required_location?.toLowerCase().includes('india') ? 'India' : 'Worldwide'),
+          location: item.candidate_required_location || 'unknown',
+          country: 'unknown',
           workplaceType: 'remote',
-          employmentType: item.job_type === 'full_time' ? 'full_time' : 'contract',
+          employmentType: employment(item.job_type),
           experienceLevel: this.determineExperienceLevel(item.title),
           salaryMin: item.salary ? this.parseSalary(item.salary).min : undefined,
           salaryMax: item.salary ? this.parseSalary(item.salary).max : undefined,
-          salaryCurrency: 'USD',
+          salaryCurrency: /USD|US\$/i.test(item.salary || '') ? 'USD' : undefined,
           description,
-          requirements: this.extractBulletPoints(description),
-          skillsRequired: skills.slice(0, 15),
+          requirements: [],
+          skillsRequired: [],
+          inferredSkills: skills.slice(0, 15),
           benefits: [],
           applicationUrl: item.url,
           applicationMethod: 'playwright_browser',
@@ -300,9 +364,8 @@ export class JobDiscoveryService {
           rawData: item,
         };
       });
-    } catch (err: any) {
-      logger.warn(`Remotive API fetch failed: ${err.message}`);
-      return [];
+    } catch (err) {
+      throw sourceFailure(err);
     }
   }
 
@@ -321,21 +384,16 @@ export class JobDiscoveryService {
       );
 
       const postings = response.data?.jobs;
-      if (!Array.isArray(postings)) return [];
+      if (!Array.isArray(postings)) throw new Error('Invalid feed');
 
-      const techPostings = postings.filter((item: any) => {
-        const title = (item.title || '').toLowerCase();
-        return /developer|engineer|software|frontend|backend|full\s*stack|platform|data|ai\b|product|design/i.test(title);
-      });
-
-      const selected = (techPostings.length > 0 ? techPostings : postings).slice(0, 20);
+      const selected = postings.slice(0, 500);
       const companyDisplayName = boardSlug.charAt(0).toUpperCase() + boardSlug.slice(1);
 
       return selected.map((item: any): RawJobPayload => {
         const rawDesc = item.descriptionPlain || item.descriptionHtml || '';
         const description = formatDescription(rawDesc) || `${item.title} at ${companyDisplayName}`;
-        const loc = item.location || (item.isRemote ? 'Remote' : 'Unspecified');
-        const workplaceType: WorkplaceType = item.isRemote || /remote/i.test(loc) ? 'remote' : 'hybrid';
+        const loc = item.location || 'unknown';
+        const workplaceType: WorkplaceType = item.isRemote || /remote/i.test(loc) ? 'remote' : 'unknown';
 
         return {
           sourceId: String(item.id || item.jobUrl),
@@ -343,18 +401,16 @@ export class JobDiscoveryService {
           title: item.title,
           company: companyDisplayName,
           location: loc,
-          country: /india/i.test(loc) ? 'India' : /uk|london/i.test(loc) ? 'United Kingdom' : /remote|anywhere/i.test(loc) ? 'Worldwide' : 'United States',
+          country: 'unknown',
           workplaceType,
-          employmentType: item.employmentType?.toLowerCase().includes('contract')
-            ? 'contract'
-            : item.employmentType?.toLowerCase().includes('intern')
-            ? 'internship'
-            : 'full_time',
+          employmentType: employment(item.employmentType),
+
           experienceLevel: this.determineExperienceLevel(item.title),
           experienceRequirement: this.extractExperienceRequirement(description),
           description,
-          requirements: this.extractBulletPoints(rawDesc),
-          skillsRequired: this.extractSkillsHeuristic(`${item.title} ${description}`),
+          requirements: [],
+          skillsRequired: [],
+          inferredSkills: this.extractSkillsHeuristic(`${item.title} ${description}`),
           benefits: [],
           applicationUrl: item.applyUrl || item.jobUrl,
           applicationMethod: 'ashby_api',
@@ -362,20 +418,19 @@ export class JobDiscoveryService {
           rawData: item,
         };
       });
-    } catch (err: any) {
-      logger.warn(`Ashby public board fetch failed for "${boardSlug}": ${err.message}`);
-      return [];
+    } catch (err) {
+      throw sourceFailure(err);
     }
   }
 
   /**
    * Workable Public Job Board API Connector
    */
-  public async fetchWorkableJobs(accountSlug = 'workable'): Promise<RawJobPayload[]> {
+  public async fetchWorkableJobs(accountSlug = 'workable', search?: { keywords?: string; location?: string }): Promise<RawJobPayload[]> {
     try {
       const response = await axios.post(
         `https://apply.workable.com/api/v3/accounts/${encodeURIComponent(accountSlug)}/jobs`,
-        { query: '', location: [], department: [], worktype: [] },
+        { query: search?.keywords?.slice(0, 100) || '', location: search?.location ? [search.location.slice(0, 100)] : [], department: [], worktype: [] },
         {
           timeout: 12000,
           headers: {
@@ -386,17 +441,14 @@ export class JobDiscoveryService {
       );
 
       const results = response.data?.results;
-      if (!Array.isArray(results)) return [];
+      if (!Array.isArray(results)) throw new Error('Invalid feed');
 
-      const techJobs = results.filter((item: any) =>
-        /developer|engineer|software|frontend|backend|full\s*stack|data|devops|qa/i.test(item.title || '')
-      );
-      const selected = (techJobs.length > 0 ? techJobs : results).slice(0, 20);
+      const selected = results.slice(0, 500);
       const companyDisplayName = accountSlug.charAt(0).toUpperCase() + accountSlug.slice(1);
 
       return selected.map((item: any): RawJobPayload => {
-        const loc = [item.city, item.country].filter(Boolean).join(', ') || (item.remote ? 'Remote' : 'Unspecified');
-        const workplaceType: WorkplaceType = item.remote ? 'remote' : item.workplace === 'hybrid' ? 'hybrid' : 'onsite';
+        const loc = [item.city, item.country].filter(Boolean).join(', ') || 'unknown';
+        const workplaceType: WorkplaceType = item.remote ? 'remote' : workMode(item.workplace);
         const jobUrl = item.shortcode
           ? `https://apply.workable.com/${accountSlug}/j/${item.shortcode}/`
           : `https://apply.workable.com/${accountSlug}/`;
@@ -407,13 +459,14 @@ export class JobDiscoveryService {
           title: item.title,
           company: companyDisplayName,
           location: loc,
-          country: item.country || (item.remote ? 'Worldwide' : 'Unspecified'),
+          country: item.country || 'unknown',
           workplaceType,
-          employmentType: /intern/i.test(item.title || '') ? 'internship' : 'full_time',
+          employmentType: employment(item.employmentType),
           experienceLevel: this.determineExperienceLevel(item.title || ''),
           description: formatDescription(item.description || item.descriptionHtml) || `${item.title} (${item.department || 'Engineering'}) at ${companyDisplayName} — ${loc}`,
           requirements: [],
-          skillsRequired: this.extractSkillsHeuristic(item.title || ''),
+          skillsRequired: [],
+          inferredSkills: this.extractSkillsHeuristic(item.title || ''),
           benefits: [],
           applicationUrl: jobUrl,
           applicationMethod: 'workable_api',
@@ -421,9 +474,8 @@ export class JobDiscoveryService {
           rawData: item,
         };
       });
-    } catch (err: any) {
-      logger.warn(`Workable public board fetch failed for "${accountSlug}": ${err.message}`);
-      return [];
+    } catch (err) {
+      throw sourceFailure(err);
     }
   }
 
@@ -439,36 +491,18 @@ export class JobDiscoveryService {
       });
 
       if (!response.data || !Array.isArray(response.data.jobs)) {
-        return [];
+        throw new Error('Invalid feed');
       }
 
-      // Filter for software engineering and technical roles
       const allJobs = response.data.jobs;
-      const techJobs = allJobs.filter((item: any) => {
-        const title = (item.title || '').toLowerCase();
-        return (
-          title.includes('developer') ||
-          title.includes('engineer') ||
-          title.includes('software') ||
-          title.includes('architect') ||
-          title.includes('frontend') ||
-          title.includes('backend') ||
-          title.includes('full stack') ||
-          title.includes('platform') ||
-          title.includes('data') ||
-          title.includes('systems')
-        );
-      });
-
-      const selectedJobs = techJobs.length > 0 ? techJobs.slice(0, 20) : allJobs.slice(0, 10);
+      const selectedJobs = allJobs.slice(0, 500);
       const companyDisplayName = boardToken.charAt(0).toUpperCase() + boardToken.slice(1);
 
       return selectedJobs.map((item: any): RawJobPayload => {
         const rawContent = item.content || item.notes || '';
         const cleanContent = formatDescription(rawContent);
         const description = cleanContent || `${item.title} opportunity at ${companyDisplayName}. Visit application link for full requirements.`;
-        const loc = item.location?.name || 'San Francisco, CA / Remote';
-        const isRemote = loc.toLowerCase().includes('remote') || loc.toLowerCase().includes('worldwide');
+        const loc = item.location?.name || 'unknown';
 
         return {
           sourceId: String(item.id),
@@ -476,23 +510,23 @@ export class JobDiscoveryService {
           title: item.title,
           company: companyDisplayName,
           location: loc,
-          country: loc.toLowerCase().includes('india') ? 'India' : (loc.toLowerCase().includes('uk') ? 'United Kingdom' : 'United States'),
-          workplaceType: isRemote ? 'remote' : 'hybrid',
-          employmentType: 'full_time',
+          country: 'unknown',
+          workplaceType: workMode(loc),
+          employmentType: 'unknown',
           experienceLevel: this.determineExperienceLevel(item.title),
           description,
-          requirements: this.extractBulletPoints(rawContent),
-          skillsRequired: this.extractSkillsHeuristic(item.title + ' ' + description),
-          benefits: ['Health & medical coverage', '401(k) / Pension match', 'Flexible PTO', 'Equity options'],
+          requirements: [],
+          skillsRequired: [],
+          inferredSkills: this.extractSkillsHeuristic(item.title + ' ' + description),
+          benefits: [],
           applicationUrl: item.absolute_url || `https://boards.greenhouse.io/${boardToken}/jobs/${item.id}`,
           applicationMethod: 'greenhouse_api',
           postingDate: item.updated_at ? new Date(item.updated_at) : undefined,
           rawData: { ...item, boardToken },
         };
       });
-    } catch (err: any) {
-      logger.warn(`Greenhouse live fetch failed for board "${boardToken}": ${err.message}`);
-      return [];
+    } catch (err) {
+      throw sourceFailure(err);
     }
   }
 
@@ -511,21 +545,7 @@ export class JobDiscoveryService {
         return [];
       }
 
-      const techJobs = response.data.filter((item: any) => {
-        const title = (item.text || '').toLowerCase();
-        return (
-          title.includes('developer') ||
-          title.includes('engineer') ||
-          title.includes('software') ||
-          title.includes('frontend') ||
-          title.includes('backend') ||
-          title.includes('full stack') ||
-          title.includes('tech') ||
-          title.includes('data')
-        );
-      });
-
-      const selectedJobs = techJobs.length > 0 ? techJobs.slice(0, 15) : response.data.slice(0, 10);
+      const selectedJobs = response.data.slice(0, 500);
       const companyDisplayName = company.charAt(0).toUpperCase() + company.slice(1);
 
       return selectedJobs.map((item: any): RawJobPayload => {
@@ -537,7 +557,7 @@ export class JobDiscoveryService {
         ].filter(Boolean).join('\n\n');
         const cleanDesc = formatDescription(rawDesc);
         const description = cleanDesc || `${item.text} opportunity at ${companyDisplayName}. Visit the official application link for comprehensive responsibilities and qualifications.`;
-        const loc = item.categories?.location || 'New York, NY / Remote';
+        const loc = item.categories?.location || 'unknown';
 
         return {
           sourceId: String(item.id),
@@ -545,23 +565,23 @@ export class JobDiscoveryService {
           title: item.text,
           company: companyDisplayName,
           location: loc,
-          country: loc.toLowerCase().includes('india') ? 'India' : (loc.toLowerCase().includes('uk') ? 'United Kingdom' : 'United States'),
-          workplaceType: item.categories?.workplaceType === 'remote' ? 'remote' : 'hybrid',
-          employmentType: 'full_time',
+          country: 'unknown',
+          workplaceType: workMode(item.workplaceType || item.categories?.workplaceType || loc),
+          employmentType: employment(item.categories?.commitment),
           experienceLevel: this.determineExperienceLevel(item.text),
           description,
-          requirements: this.extractBulletPoints(rawDesc),
-          skillsRequired: this.extractSkillsHeuristic(item.text + ' ' + description),
-          benefits: ['Competitive compensation', 'Generous parental leave', 'Top-tier healthcare', 'Wellness stipend'],
+          requirements: [],
+          skillsRequired: [],
+          inferredSkills: this.extractSkillsHeuristic(item.text + ' ' + description),
+          benefits: [],
           applicationUrl: item.applyUrl || item.hostedUrl,
           applicationMethod: 'lever_api',
           postingDate: item.createdAt ? new Date(item.createdAt) : undefined,
           rawData: { ...item, companySlug: company },
         };
       });
-    } catch (err: any) {
-      logger.debug(`Lever live postings notice for ${company} (${err.message})`);
-      return [];
+    } catch (err) {
+      throw sourceFailure(err);
     }
   }
 
@@ -569,60 +589,49 @@ export class JobDiscoveryService {
    * Arbeitnow Public Job Board API Connector (Real-Time Worldwide Tech Jobs)
    */
   public async fetchArbeitnowJobs(): Promise<RawJobPayload[]> {
+    return (await this.arbeitnowPages(1)).jobs;
+  }
+
+  public async arbeitnowPages(start: number) {
+    const jobs: RawJobPayload[] = [];
+    let next = start;
     try {
-      const response = await axios.get('https://www.arbeitnow.com/api/job-board-api', {
-        timeout: 10000,
-        headers: { 'User-Agent': 'HirvantaAI/1.0' },
-      });
+      for (let count = 0; count < 3; count++) {
+        const response = await axios.get('https://www.arbeitnow.com/api/job-board-api', {
+          params: { page: next }, timeout: 10000, headers: { 'User-Agent': 'HirvantaAI/1.0' },
+        });
+        if (!Array.isArray(response.data?.data)) throw new Error('Invalid feed');
+        jobs.push(...response.data.data.slice(0, 100).map((item: any): RawJobPayload => {
+            const description = formatDescription(item.description);
+            const skills = Array.isArray(item.tags) ? item.tags : this.extractSkillsHeuristic(description);
 
-      if (!response.data || !Array.isArray(response.data.data)) {
-        return [];
+            return {
+              sourceId: String(item.slug || hashString(item.url)),
+              source: 'arbeitnow',
+              title: item.title,
+              company: item.company_name,
+              location: item.location || 'unknown',
+              country: 'unknown',
+              workplaceType: item.remote ? 'remote' : 'unknown',
+              employmentType: employment(item.job_types?.[0]),
+              experienceLevel: this.determineExperienceLevel(item.title),
+              description,
+              requirements: [],
+              skillsRequired: [],
+              inferredSkills: skills.slice(0, 12),
+              benefits: [],
+              applicationUrl: item.url,
+              rawData: item,
+            };
+        }));
+        // Never follow a feed-provided URL. Only advance the numeric page on the fixed host.
+        next = response.data.links?.next && response.data.data.length ? next + 1 : 1;
+        if (next === 1) break;
       }
+      return { jobs, next };
 
-      // Filter for tech/software engineering roles
-      const devJobs = response.data.data.filter((item: any) => {
-        const title = (item.title || '').toLowerCase();
-        const tags = (item.tags || []).map((t: string) => t.toLowerCase()).join(' ');
-        return (
-          title.includes('developer') ||
-          title.includes('engineer') ||
-          title.includes('software') ||
-          title.includes('frontend') ||
-          title.includes('backend') ||
-          title.includes('full stack') ||
-          tags.includes('react') ||
-          tags.includes('python') ||
-          tags.includes('node') ||
-          tags.includes('javascript') ||
-          tags.includes('typescript')
-        );
-      });
-
-      return devJobs.slice(0, 25).map((item: any): RawJobPayload => {
-        const description = formatDescription(item.description);
-        const skills = Array.isArray(item.tags) ? item.tags : this.extractSkillsHeuristic(description);
-
-        return {
-          sourceId: String(item.slug || hashString(item.url)),
-          source: 'arbeitnow',
-          title: item.title,
-          company: item.company_name,
-          location: item.location || (item.remote ? 'Remote' : 'Worldwide'),
-          country: item.location?.toLowerCase().includes('germany') ? 'Germany' : (item.location?.toLowerCase().includes('usa') ? 'United States' : 'Worldwide'),
-          workplaceType: item.remote ? 'remote' : 'hybrid',
-          employmentType: (item.job_types && /part/i.test(String(item.job_types[0] || ''))) ? 'part_time' : (item.job_types && /intern/i.test(String(item.job_types[0] || ''))) ? 'internship' : (item.job_types && /contract/i.test(String(item.job_types[0] || ''))) ? 'contract' : 'full_time',
-          experienceLevel: this.determineExperienceLevel(item.title),
-          description,
-          requirements: this.extractBulletPoints(item.description || ''),
-          skillsRequired: skills.slice(0, 12),
-          benefits: ['Flexible working hours', 'Hardware allowance', 'Professional development budget'],
-          applicationUrl: item.url,
-          rawData: item,
-        };
-      });
-    } catch (err: any) {
-      logger.warn(`Arbeitnow API fetch failed: ${err.message}`);
-      return [];
+    } catch (err) {
+      throw sourceFailure(err);
     }
   }
 
@@ -637,7 +646,7 @@ export class JobDiscoveryService {
       });
 
       if (!response.data || !Array.isArray(response.data.jobs)) {
-        return [];
+        throw new Error('Invalid feed');
       }
 
       return response.data.jobs.map((item: any): RawJobPayload => {
@@ -649,22 +658,22 @@ export class JobDiscoveryService {
           source: 'jobicy',
           title: item.jobTitle,
           company: item.companyName,
-          location: item.jobGeo || 'Remote (Worldwide)',
-          country: item.jobGeo?.toLowerCase().includes('usa') ? 'United States' : (item.jobGeo?.toLowerCase().includes('india') ? 'India' : 'Worldwide'),
+          location: item.jobGeo || 'unknown',
+          country: 'unknown',
           workplaceType: 'remote',
-          employmentType: item.jobType === 'Full-Time' ? 'full_time' : 'contract',
+          employmentType: employment(item.jobType),
           experienceLevel: this.determineExperienceLevel(item.jobTitle),
           description,
-          requirements: this.extractBulletPoints(item.jobDescription || ''),
-          skillsRequired: skills.slice(0, 12),
-          benefits: ['Remote workspace stipend', 'Health insurance', 'Paid time off'],
+          requirements: [],
+          skillsRequired: [],
+          inferredSkills: skills.slice(0, 12),
+          benefits: [],
           applicationUrl: item.url,
           rawData: item,
         };
       });
-    } catch (err: any) {
-      logger.warn(`Jobicy API fetch failed: ${err.message}`);
-      return [];
+    } catch (err) {
+      throw sourceFailure(err);
     }
   }
 
@@ -710,22 +719,22 @@ export class JobDiscoveryService {
           source: 'remoteok',
           title: item.position,
           company: item.company,
-          location: item.location || 'Worldwide (Remote)',
-          country: item.location?.toLowerCase().includes('usa') ? 'United States' : 'Worldwide',
+          location: item.location || 'unknown',
+          country: 'unknown',
           workplaceType: 'remote',
-          employmentType: 'full_time',
+          employmentType: 'unknown',
           experienceLevel: this.determineExperienceLevel(item.position),
           description,
-          requirements: this.extractBulletPoints(item.description || ''),
-          skillsRequired: skills.slice(0, 12),
-          benefits: ['100% Remote flexibility', 'Competitive USD salary', 'Flexible vacations'],
+          requirements: [],
+          skillsRequired: [],
+          inferredSkills: skills.slice(0, 12),
+          benefits: [],
           applicationUrl: item.url || `https://remoteok.com/remote-jobs/${item.id}`,
           rawData: item,
         };
       });
-    } catch (err: any) {
-      logger.warn(`RemoteOK API fetch failed: ${err.message}`);
-      return [];
+    } catch (err) {
+      throw sourceFailure(err);
     }
   }
 
@@ -780,21 +789,21 @@ export class JobDiscoveryService {
           source: 'weworkremotely',
           title,
           company,
-          location: 'Worldwide (Remote)',
-          country: 'Worldwide',
+          location: 'unknown',
+          country: 'unknown',
           workplaceType: 'remote',
-          employmentType: 'full_time',
+          employmentType: 'unknown',
           experienceLevel: this.determineExperienceLevel(title),
           description: cleanDesc || `${title} position at ${company}. Apply via WeWorkRemotely.`,
-          requirements: this.extractBulletPoints(rawDesc),
-          skillsRequired: this.extractSkillsHeuristic(title + ' ' + cleanDesc),
-          benefits: ['Remote first culture', 'Competitive pay', 'Equipment budget'],
+          requirements: [],
+          skillsRequired: [],
+          inferredSkills: this.extractSkillsHeuristic(title + ' ' + cleanDesc),
+          benefits: [],
           applicationUrl: appUrl,
         };
       }).filter((j: RawJobPayload | null): j is RawJobPayload => j !== null);
-    } catch (err: any) {
-      logger.warn(`WeWorkRemotely feed fetch failed: ${err.message}`);
-      return [];
+    } catch (err) {
+      throw sourceFailure(err);
     }
   }
 
@@ -829,7 +838,7 @@ export class JobDiscoveryService {
         const title = titleMatch ? titleMatch[2].replace(/<[^>]*>/g, '').trim() : '';
         const href = titleMatch ? 'https://internshala.com' + titleMatch[1].trim() : '';
         const company = compMatch ? compMatch[1].replace(/<[^>]*>/g, '').trim() : '';
-        const loc = locMatch ? locMatch[1].replace(/<[^>]*>/g, '').trim() : 'India (Work from Home)';
+        const loc = locMatch ? locMatch[1].replace(/<[^>]*>/g, '').trim() : 'unknown';
 
         if (title && company && href) {
           const lowerTitle = title.toLowerCase();
@@ -859,23 +868,23 @@ export class JobDiscoveryService {
             title,
             company,
             location: loc,
-            country: 'India',
-            workplaceType: isRemote ? 'remote' : 'hybrid',
+            country: 'unknown',
+            workplaceType: isRemote ? 'remote' : 'unknown',
             employmentType: 'internship',
             experienceLevel: 'internship',
-            description: `${title} role at ${company}. Verified live listing on Internshala. Location: ${loc}. Apply directly via verified link.`,
-            requirements: ['Solid understanding of web development frameworks', 'Clean coding standards and Git familiarity'],
-            skillsRequired: this.extractSkillsHeuristic(title),
-            benefits: ['Certificate of completion', 'Letter of recommendation', 'Pre-Placement Offer (PPO) opportunity'],
+            description: title,
+            requirements: [],
+            skillsRequired: [],
+            inferredSkills: this.extractSkillsHeuristic(title),
+            benefits: [],
             applicationUrl: href,
           });
         }
       }
 
       return jobs;
-    } catch (err: any) {
-      logger.warn(`Internshala live fetch failed: ${err.message}`);
-      return [];
+    } catch (err) {
+      throw sourceFailure(err);
     }
   }
 
@@ -893,68 +902,10 @@ export class JobDiscoveryService {
   }
 
   /**
-   * LinkedIn Jobs Connector (Live Search / Guest Feed)
-   * STRICT: If external guest endpoint rate-limits (429), returns empty array without injecting mock data.
+   * LinkedIn is private and manual only. Never query guest search.
    */
-  public async fetchLinkedInJobs(
-    keywords = 'Software Engineer',
-    location = 'Worldwide'
-  ): Promise<RawJobPayload[]> {
-    try {
-      const q = encodeURIComponent(keywords.trim() || 'Software Engineer');
-      const loc = encodeURIComponent(location.trim() || 'Worldwide');
-      const response = await axios.get(
-        `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=${q}&location=${loc}&start=0`,
-        {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept-Language': 'en-US,en;q=0.9',
-          },
-          timeout: 8000,
-        }
-      );
-
-      const html = response.data || '';
-      const cardRegex = /<li[\s\S]*?<\/li>/gi;
-      const cards = html.match(cardRegex) || [];
-      const jobs: RawJobPayload[] = [];
-
-      for (const card of cards.slice(0, 10)) {
-        const titleMatch = card.match(/class="[^"]*base-search-card__title[^"]*"[^>]*>\s*([\s\S]*?)\s*<\/h3>/i);
-        const compMatch = card.match(/class="[^"]*base-search-card__subtitle[^"]*"[^>]*>[\s\S]*?<a[^>]*>\s*([\s\S]*?)\s*<\/a>/i);
-        const locMatch = card.match(/class="[^"]*job-search-card__location[^"]*"[^>]*>\s*([\s\S]*?)\s*<\/span>/i);
-        const linkMatch = card.match(/class="[^"]*base-card__full-link[^"]*"[^>]*href="([^"]+)"/i);
-
-        const title = titleMatch ? titleMatch[1].trim() : '';
-        const company = compMatch ? compMatch[1].trim() : '';
-        const location = locMatch ? locMatch[1].trim() : 'India';
-        const link = linkMatch ? linkMatch[1].split('?')[0].trim() : '';
-
-        if (title && company && link) {
-          jobs.push({
-            sourceId: hashString(link),
-            source: 'linkedin',
-            title,
-            company,
-            location,
-            country: location.toLowerCase().includes('india') ? 'India' : 'United States',
-            workplaceType: location.toLowerCase().includes('remote') ? 'remote' : 'hybrid',
-            employmentType: 'full_time',
-            experienceLevel: this.determineExperienceLevel(title),
-            description: `${title} role at ${company} in ${location}. View verified opening on LinkedIn.`,
-            requirements: ['Strong full stack and engineering proficiency'],
-            skillsRequired: this.extractSkillsHeuristic(title),
-            benefits: ['Health benefits', '401k/PF', 'Paid time off'],
-            applicationUrl: link,
-          });
-        }
-      }
-
-      return jobs;
-    } catch (err: any) {
-      logger.debug(`LinkedIn public guest search notice: ${err.message}`);
-      return [];
-    }
+  public async fetchLinkedInJobs(_keywords?: string, _location?: string): Promise<RawJobPayload[]> {
+    return [];
   }
 
   /**
@@ -995,16 +946,16 @@ export class JobDiscoveryService {
         const metaText = m[6].replace(/<[^>]+>/g, '').replace(/<!--.*?-->/g, '').replace(/\s+/g, ' ').trim();
 
         const parts = metaText.split('•').map((p) => p.trim());
-        const locationPart = parts[0] || 'Remote';
+        const locationPart = parts[0] || 'unknown';
         const countryPart = parts[1] || '';
         const fullLocation = countryPart ? `${locationPart}, ${countryPart}` : locationPart;
 
         const isRemote = metaText.toLowerCase().includes('remote');
-        const workplaceType: WorkplaceType = isRemote ? 'remote' : 'hybrid';
-        const country = fullLocation.toLowerCase().includes('india') ? 'India' : 'United States';
+        const workplaceType: WorkplaceType = isRemote ? 'remote' : 'unknown';
+        const country = 'unknown';
 
         const applicationUrl = `https://wellfound.com${rawUrl}`;
-        const description = `${title} position at ${company}. Verified live job posting on Wellfound (AngelList Talent). Location & compensation terms: ${metaText}. Visit official posting to review comprehensive requirements and apply.`;
+        const description = metaText || title;
 
         results.push({
           sourceId,
@@ -1014,25 +965,21 @@ export class JobDiscoveryService {
           location: fullLocation,
           country,
           workplaceType,
-          employmentType: 'full_time',
+          employmentType: 'unknown',
           experienceLevel: this.determineExperienceLevel(title),
           description,
-          requirements: [
-            'Proven track record delivering reliable software systems in fast-paced startup environments.',
-            'Strong engineering fundamentals, problem solving capabilities, and clean architecture practices.',
-            'Collaborative mindset with experience communicating across distributed engineering teams.',
-          ],
-          skillsRequired: this.extractSkillsHeuristic(`${title} ${description}`),
-          benefits: ['Startup equity grants', 'Flexible work arrangements', 'High-growth ownership'],
+          requirements: [],
+          skillsRequired: [],
+          inferredSkills: this.extractSkillsHeuristic(`${title} ${description}`),
+          benefits: [],
           applicationUrl,
         });
       }
 
       logger.info(`Wellfound live search completed. Discovered: ${results.length} authentic active jobs.`);
       return results;
-    } catch (err: any) {
-      logger.warn(`Wellfound live discovery notice: ${err.message}. Safeguarding live integrity without mock fallbacks.`);
-      return [];
+    } catch (err) {
+      throw sourceFailure(err);
     }
   }
 
@@ -1060,7 +1007,7 @@ export class JobDiscoveryService {
       });
 
       if (!response.data?.jobs || !Array.isArray(response.data.jobs)) {
-        return [];
+        throw new Error('Invalid feed');
       }
 
       const techJobs = response.data.jobs.filter((item: any) => {
@@ -1078,7 +1025,7 @@ export class JobDiscoveryService {
       });
 
       return techJobs.map((item: any): RawJobPayload => {
-        const loc = (item.locationRestrictions || ['Worldwide Remote']).join(', ');
+        const loc = (item.locationRestrictions || []).join(', ') || 'unknown';
         const cleanDesc = formatDescription(item.description || item.excerpt);
         const applicationUrl = item.applicationLink || `https://himalayas.app/companies/${item.companySlug}/jobs`;
         const contactEmail = extractBestContactEmail(cleanDesc);
@@ -1094,20 +1041,18 @@ export class JobDiscoveryService {
           title: item.title,
           company: item.companyName || 'Startup',
           location: loc,
-          country: loc.toLowerCase().includes('india') ? 'India' : 'United States',
-          workplaceType: 'remote',
-          employmentType: 'full_time',
+          country: 'unknown',
+          workplaceType: workMode(loc),
+          employmentType: 'unknown',
           experienceLevel: this.determineExperienceLevel(item.title),
           salaryMin: item.minSalary || undefined,
           salaryMax: item.maxSalary || undefined,
-          salaryCurrency: item.currency || 'USD',
+          salaryCurrency: item.currency,
           description: cleanDesc || `${item.title} at ${item.companyName}`,
-          requirements: [
-            'Proficiency in modern programming languages and distributed system architectures.',
-            'Experience collaborating asynchronously in high-autonomy startup teams.',
-          ],
-          skillsRequired: this.extractSkillsHeuristic(`${item.title} ${cleanDesc}`),
-          benefits: ['Remote-first culture', 'Competitive compensation', 'Comprehensive health coverage'],
+          requirements: [],
+          skillsRequired: [],
+          inferredSkills: this.extractSkillsHeuristic(`${item.title} ${cleanDesc}`),
+          benefits: [],
           applicationUrl,
           companyWebsite,
           companyLinkedinUrl,
@@ -1116,9 +1061,8 @@ export class JobDiscoveryService {
           postingDate: item.pubDate ? new Date(item.pubDate * 1000) : undefined,
         };
       });
-    } catch (err: any) {
-      logger.warn(`Startup live discovery notice: ${err.message}. Safeguarding live integrity.`);
-      return [];
+    } catch (err) {
+      throw sourceFailure(err);
     }
   }
 
@@ -1160,7 +1104,7 @@ export class JobDiscoveryService {
 
         const company = parts[0] || '';
         const role = parts[1] || 'Software Engineer';
-        const location = parts[2] || 'Worldwide Remote';
+        const location = parts[2] || 'unknown';
 
         const combined = (role + ' ' + cleanText).toLowerCase();
         const isTech =
@@ -1194,18 +1138,16 @@ export class JobDiscoveryService {
           source: 'ycombinator',
           title: role.slice(0, 80),
           company: company.slice(0, 60),
-          location: location.slice(0, 80) || 'Worldwide (Remote)',
-          country: location.toLowerCase().includes('india') ? 'India' : 'United States',
-          workplaceType: isRemote ? 'remote' : 'hybrid',
-          employmentType: 'full_time',
+          location: location.slice(0, 80) || 'unknown',
+          country: 'unknown',
+          workplaceType: isRemote ? 'remote' : 'unknown',
+          employmentType: 'unknown',
           experienceLevel: this.determineExperienceLevel(role),
           description: cleanText,
-          requirements: [
-            'Demonstrated ability building robust distributed software systems.',
-            'Comfortable collaborating directly with founding engineering teams in high-growth startups.',
-          ],
-          skillsRequired: this.extractSkillsHeuristic(cleanText),
-          benefits: ['Early startup equity', 'Remote flexibility', 'High engineering autonomy'],
+          requirements: [],
+          skillsRequired: [],
+          inferredSkills: this.extractSkillsHeuristic(cleanText),
+          benefits: [],
           applicationUrl: appUrl,
           companyWebsite: directSite,
           companyLinkedinUrl: linkedinUrl,
@@ -1218,9 +1160,8 @@ export class JobDiscoveryService {
 
       logger.info(`Hacker News / YC active startup discovery completed. Found ${jobs.length} startup openings.`);
       return jobs;
-    } catch (err: any) {
-      logger.warn(`HN / YC startup fetch notice: ${err.message}`);
-      return [];
+    } catch (err) {
+      throw sourceFailure(err);
     }
   }
 
@@ -1312,8 +1253,8 @@ export class JobDiscoveryService {
               const loc =
                 item.jobLocation?.address?.addressLocality ||
                 item.jobLocation?.address?.addressCountry ||
-                (item.jobLocationType === 'TELECOMMUTE' ? 'Remote' : 'Unspecified');
-              const country = item.jobLocation?.address?.addressCountry || (/india/i.test(String(loc)) ? 'India' : 'Worldwide');
+                'unknown';
+              const country = item.jobLocation?.address?.addressCountry || 'unknown';
               let applyUrl = rawUrl;
               if (item.url && typeof item.url === 'string') {
                 try {
@@ -1332,12 +1273,13 @@ export class JobDiscoveryService {
                 company: item.hiringOrganization?.name || parsed.hostname.replace(/^www\./, ''),
                 location: String(loc),
                 country: String(country),
-                workplaceType: item.jobLocationType === 'TELECOMMUTE' || /remote/i.test(String(loc)) ? 'remote' : 'hybrid',
-                employmentType: /intern/i.test(String(item.employmentType || item.title)) ? 'internship' : 'full_time',
+                workplaceType: item.jobLocationType === 'TELECOMMUTE' || /remote/i.test(String(loc)) ? 'remote' : 'unknown',
+                employmentType: employment(item.employmentType),
                 experienceLevel: this.determineExperienceLevel(String(item.title)),
                 description: desc,
-                requirements: this.extractBulletPoints(desc),
-                skillsRequired: this.extractSkillsHeuristic(`${item.title} ${desc}`),
+                requirements: [],
+                skillsRequired: [],
+                inferredSkills: this.extractSkillsHeuristic(`${item.title} ${desc}`),
                 benefits: [],
                 applicationUrl: applyUrl,
                 postingDate: item.datePosted ? new Date(item.datePosted) : undefined,
@@ -1390,6 +1332,11 @@ export class JobDiscoveryService {
       if (httpStatus === 404 || httpStatus === 410) {
         isActive = false;
         reason = `HTTP ${httpStatus} — listing removed or expired`;
+      } else if (httpStatus < 200 || httpStatus >= 300) {
+        job.listingStatus = 'unverified';
+        job.verificationHttpStatus = httpStatus;
+        await job.save();
+        return { isActive: false, reason: 'Listing availability could not be verified' };
       } else if (typeof response.data === 'string') {
         const lower = response.data.toLowerCase();
         if (
@@ -1467,7 +1414,7 @@ export class JobDiscoveryService {
 
     const dedupedByKey = new Map<string, { payload: RawJobPayload; duplicateHash: string }>();
     for (const p of payloads) {
-      if (!p.title || !p.company || !p.applicationUrl) continue;
+      if (!p.title || !p.company || !p.applicationUrl || p.source === 'linkedin') continue;
       const duplicateHash = hashString(`${p.company}|${p.title}|${p.location}|${p.applicationUrl}`);
       const batchKey = `${p.source}:${p.sourceId}`;
       if (!dedupedByKey.has(batchKey)) {
@@ -1530,9 +1477,7 @@ export class JobDiscoveryService {
         payload.experienceLevel,
         payload.employmentType
       );
-      const employerVerified = ['greenhouse', 'lever', 'ashby', 'workable', 'licensed_api'].includes(
-        payload.source
-      );
+      const employerVerified = false;
       const applicationMethod: SubmissionMethod | 'external_redirect' =
         payload.applicationMethod ||
         (payload.source === 'greenhouse'
@@ -1569,12 +1514,9 @@ export class JobDiscoveryService {
             update: {
               $set: {
                 ...(refresh ? { description: payload.description } : {}),
-                lastVerifiedAt: now,
-                listingStatus: 'active',
-                isExpired: false,
-                country: normalizedCountry,
+
                 isFresherFriendly: expMeta.isFresherFriendly,
-                employerVerified,
+
                 ...(companyWebsite ? { companyWebsite } : {}),
                 ...(companyLinkedinUrl ? { companyLinkedinUrl } : {}),
                 ...(contactEmail ? { contactEmail } : {}),
@@ -1623,6 +1565,7 @@ export class JobDiscoveryService {
               description: payload.description,
               requirements: payload.requirements,
               skillsRequired: payload.skillsRequired,
+              ...listingEvidence(payload),
               benefits: payload.benefits,
               applicationUrl: payload.applicationUrl,
               applicationMethod,
@@ -1633,10 +1576,9 @@ export class JobDiscoveryService {
               contactEmail,
               duplicateHash,
               isExpired: false,
-              listingStatus: 'active',
+              listingStatus: 'unverified',
               postingDate: payload.postingDate,
               discoveredAt: now,
-              lastVerifiedAt: now,
               rawData: payload.rawData,
             },
           },
@@ -1645,9 +1587,7 @@ export class JobDiscoveryService {
     }
 
     if (ops.length > 0) {
-      await Job.bulkWrite(ops, { ordered: false }).catch((err: any) => {
-        logger.debug(`Bulk job upsert partial notice: ${err.message}`);
-      });
+      await Job.bulkWrite(ops, { ordered: false });
       await this.syncCompanyDirectory(entries.map((e) => e.payload)).catch(() => {});
     }
 
@@ -1658,6 +1598,7 @@ export class JobDiscoveryService {
    * Deduplicates, normalizes, and saves or updates the job into MongoDB without fabricating missing metadata
    */
   public async saveOrUpdateJob(payload: RawJobPayload): Promise<boolean> {
+    if (payload.source === 'linkedin') return false;
     const rawContentToHash = `${payload.company}|${payload.title}|${payload.location}|${payload.applicationUrl}`;
     const duplicateHash = hashString(rawContentToHash);
 
@@ -1687,9 +1628,7 @@ export class JobDiscoveryService {
     });
 
     if (existing) {
-      existing.lastVerifiedAt = now;
-      existing.listingStatus = 'active';
-      existing.isExpired = false;
+
       if (payload.description && payload.description.length > existing.description.length) {
         existing.description = payload.description;
       }
@@ -1705,6 +1644,19 @@ export class JobDiscoveryService {
       if (!existing.contactEmail && contactEmail) existing.contactEmail = contactEmail;
       if (!existing.companyWebsite && payload.companyWebsite) existing.companyWebsite = payload.companyWebsite;
       if (!existing.postingDate && payload.postingDate) existing.postingDate = payload.postingDate;
+      if ((!existing.location || existing.location === 'unknown') && payload.location && payload.location !== 'unknown') {
+        existing.location = payload.location;
+        existing.rawLocation = payload.location;
+      }
+      if ((!existing.country || existing.country === 'unknown') && payload.country && payload.country !== 'unknown') {
+        existing.country = payload.country;
+      }
+      if ((!existing.workplaceType || existing.workplaceType === 'unknown') && payload.workplaceType && payload.workplaceType !== 'unknown') {
+        existing.workplaceType = payload.workplaceType;
+      }
+      if ((!existing.employmentType || existing.employmentType === 'unknown') && payload.employmentType && payload.employmentType !== 'unknown') {
+        existing.employmentType = payload.employmentType;
+      }
       await existing.save();
       return false;
     }
@@ -1722,10 +1674,11 @@ export class JobDiscoveryService {
       experienceRequirement,
       salaryMin: payload.salaryMin,
       salaryMax: payload.salaryMax,
-      salaryCurrency: payload.salaryMin || payload.salaryMax ? payload.salaryCurrency || 'USD' : undefined,
+      salaryCurrency: payload.salaryMin || payload.salaryMax ? payload.salaryCurrency : undefined,
       description: payload.description,
       requirements: payload.requirements,
       skillsRequired: payload.skillsRequired,
+      ...listingEvidence(payload),
       benefits: payload.benefits,
       applicationUrl: payload.applicationUrl,
       applicationMethod,
@@ -1736,14 +1689,69 @@ export class JobDiscoveryService {
       contactEmail,
       duplicateHash,
       isExpired: false,
-      listingStatus: 'active',
+      listingStatus: 'unverified',
       postingDate: payload.postingDate,
       discoveredAt: now,
-      lastVerifiedAt: now,
       rawData: payload.rawData,
     });
 
     return true;
+  }
+
+  /**
+   * Preview-only report of existing job records with suspicious legacy defaults.
+   * Does not mutate any database records.
+   */
+  public async previewSuspiciousJobDefaults(limit = 100): Promise<{
+    previewOnly: true;
+    totalScanned: number;
+    suspiciousCount: number;
+    records: Array<{ jobId: string; source: string; title: string; reasons: string[] }>;
+  }> {
+    const jobs = await Job.find({ isExpired: false })
+      .sort({ discoveredAt: -1 })
+      .limit(Math.max(1, Math.min(limit, 500)))
+      .select('source title location rawLocation country workplaceType employmentType employerVerified lastVerifiedAt verificationHttpStatus skillsRequired fieldSources')
+      .lean();
+
+    const records: Array<{ jobId: string; source: string; title: string; reasons: string[] }> = [];
+    for (const job of jobs) {
+      const reasons: string[] = [];
+      const locText = String(job.rawLocation || job.location || '');
+      const sources = (job.fieldSources || {}) as Record<string, string>;
+
+      if (job.country === 'United States' && !/\b(USA|US|United States)\b/i.test(locText)) {
+        reasons.push('country_defaulted_us_without_location_evidence');
+      }
+      if (job.workplaceType === 'hybrid' && !sources.workplaceType) {
+        reasons.push('workplaceType_hybrid_without_provenance');
+      }
+      if (job.employmentType === 'full_time' && !sources.employmentType) {
+        reasons.push('employmentType_full_time_without_provenance');
+      }
+      if (job.employerVerified && (!job.lastVerifiedAt || !job.verificationHttpStatus)) {
+        reasons.push('employerVerified_without_verification_receipt');
+      }
+      if (Array.isArray(job.skillsRequired) && job.skillsRequired.length > 0 && !sources.skillsRequired) {
+        reasons.push('skillsRequired_without_employer_provenance');
+      }
+
+      if (reasons.length > 0) {
+        records.push({
+          jobId: String(job._id),
+          source: String(job.source),
+          title: String(job.title),
+          reasons,
+        });
+      }
+    }
+
+    return {
+      previewOnly: true,
+      totalScanned: jobs.length,
+      suspiciousCount: records.length,
+      records,
+    };
   }
 
   private extractExperienceRequirement(text?: string): string | undefined {
@@ -1764,13 +1772,15 @@ export class JobDiscoveryService {
   }
 
   public normalizeCountry(location: string, fallbackCountry?: string, description = ''): string {
-    const loc = `${location || ''} ${description.slice(0, 300)}`.toLowerCase();
+    const loc = location || "";
     const indiaCities =
       /\b(india|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|ncr|noida|gurgaon|gurugram|chennai|kolkata|ahmedabad|kochi|jaipur|indore|chandigarh|bhubaneswar)\b/i;
     if (indiaCities.test(loc) || (fallbackCountry || '').toLowerCase() === 'india') {
       return 'India';
     }
-    return fallbackCountry || 'Worldwide';
+    if (/\b(UK|United Kingdom)\b/i.test(location)) return 'United Kingdom';
+    if (/\b(USA|US|United States)\b/.test(location)) return 'United States';
+    return fallbackCountry || 'unknown';
   }
 
   /**
@@ -1825,20 +1835,10 @@ export class JobDiscoveryService {
 
     const resolvedMin = min ?? max!;
     const resolvedMax = max ?? min!;
-    const resolvedCurrency = (cur || 'USD').toUpperCase();
-
-    const fxToInr: Record<string, number> = {
-      INR: 1,
-      USD: 84,
-      EUR: 91,
-      GBP: 106,
-      CAD: 61,
-      AUD: 55,
-      SGD: 63,
-    };
-    const rate = fxToInr[resolvedCurrency] || 84;
-    const salaryAnnualInrMin = Math.round(resolvedMin * rate);
-    const salaryAnnualInrMax = Math.round(resolvedMax * rate);
+    const resolvedCurrency = cur?.toUpperCase();
+    if (resolvedCurrency !== 'INR') return { salaryMin: min, salaryMax: max, salaryCurrency: resolvedCurrency };
+    const salaryAnnualInrMin = Math.round(resolvedMin);
+    const salaryAnnualInrMax = Math.round(resolvedMax);
 
     return {
       salaryMin: resolvedMin,
@@ -1856,45 +1856,29 @@ export class JobDiscoveryService {
     description: string,
     level: ExperienceLevel,
     employmentType: EmploymentType
-  ): { minExperienceYears: number; maxExperienceYears: number; isFresherFriendly: boolean } {
+  ): { minExperienceYears?: number; maxExperienceYears?: number; isFresherFriendly: boolean } {
     const combined = `${title} ${description}`;
     const rangeMatch = combined.match(/(\d+)\s*[-–to]+\s*(\d+)\s*\+?\s*years?/i);
     const singleMatch = combined.match(/(\d+)\+?\s*years?\s*(?:of\s+)?experience/i);
 
-    let minY = 0;
-    let maxY = 3;
+    let minY: number | undefined;
+    let maxY: number | undefined;
     if (rangeMatch) {
       minY = parseInt(rangeMatch[1], 10);
       maxY = parseInt(rangeMatch[2], 10);
     } else if (singleMatch) {
       minY = parseInt(singleMatch[1], 10);
-      maxY = minY + 2;
-    } else if (level === 'fresher' || level === 'internship' || employmentType === 'internship') {
-      minY = 0;
-      maxY = 1;
-    } else if (level === 'junior') {
-      minY = 0;
-      maxY = 2;
-    } else if (level === 'mid') {
-      minY = 2;
-      maxY = 4;
-    } else if (level === 'senior') {
-      minY = 5;
-      maxY = 8;
-    } else if (level === 'lead' || level === 'executive') {
-      minY = 8;
-      maxY = 15;
     }
 
     const fresherCue = /\b(fresher|fresh\s*graduate|new\s*grad|entry\s*level|0\s*[-–to]+\s*[12]\s*years?|intern(?:ship)?|trainee|graduate\s*engineer)\b/i.test(
       combined
     );
     const isFresherFriendly =
-      minY <= 1 || level === 'fresher' || level === 'internship' || employmentType === 'internship' || fresherCue;
+      (minY !== undefined && minY <= 1) || level === 'fresher' || level === 'internship' || employmentType === 'internship' || fresherCue;
 
     return {
       minExperienceYears: minY,
-      maxExperienceYears: Math.max(minY, maxY),
+      maxExperienceYears: maxY,
       isFresherFriendly,
     };
   }
@@ -1948,7 +1932,7 @@ export class JobDiscoveryService {
         atsBoardSlug: p.rawData?.boardToken || p.rawData?.companySlug,
         indiaLocations: new Set<string>(),
         isIndiaHiring: false,
-        verified: atsProvider !== 'none' && atsProvider !== 'custom',
+        verified: false,
         website,
         linkedinUrl: linkedin,
         careerPageUrl: resolvedCareerPageUrl,
@@ -2000,8 +1984,7 @@ export class JobDiscoveryService {
             ...(c.fundingStage ? { fundingStage: c.fundingStage } : {}),
             ...(c.batch ? { batch: c.batch } : {}),
             isIndiaHiring: c.isIndiaHiring,
-            verificationStatus: (c.verified ? 'verified' : 'unverified') as 'verified' | 'unverified',
-            verificationMethod: c.verified ? ('ats_official' as const) : undefined,
+
             lastCheckedAt: new Date(),
             latestJobDiscoveredAt: new Date(),
             activeJobCount: c.count,
@@ -2039,16 +2022,6 @@ export class JobDiscoveryService {
     const parsed = numbers.map((n) => parseInt(n.replace(/,/g, ''), 10));
     if (parsed.length === 1) return { min: parsed[0] };
     return { min: Math.min(...parsed), max: Math.max(...parsed) };
-  }
-
-  private extractBulletPoints(text: string): string[] {
-    const lines = text.split('\n');
-    return lines
-      .map((l) => l.trim())
-      .filter((l) => l.startsWith('•') || l.startsWith('-') || l.startsWith('*') || l.match(/^\d+\./))
-      .map((l) => l.replace(/^[•\-*\d.]+\s*/, ''))
-      .filter((l) => l.length > 10)
-      .slice(0, 10);
   }
 
   private extractSkillsHeuristic(text: string): string[] {

@@ -304,7 +304,8 @@ export class AgentOrchestratorService {
   /** 1. Job Research Agent */
   public async runJobResearchAgent(approvedSources?: JobSource[], userId?: string): Promise<AgentRunResult> {
     const start = Date.now();
-    const res = await this.discoveryService.discoverAllJobs(approvedSources);
+    const res = userId ? await this.discoveryService.discoverForUser(userId, approvedSources)
+      : await this.discoveryService.discoverAllJobs(approvedSources);
     const result: AgentRunResult = {
       agentName: 'JobResearchAgent',
       success: true,
@@ -735,7 +736,7 @@ export class AgentOrchestratorService {
         };
       }
       case 'job_research': {
-        const res = await this.discoveryService.discoverAllJobs(input.sources as JobSource[] | undefined);
+        const res = await this.discoveryService.discoverForUser(userId, input.sources as JobSource[] | undefined);
         return { totalFetched: res.totalDiscovered, newlyInserted: res.totalNew };
       }
       case 'job_verification': {

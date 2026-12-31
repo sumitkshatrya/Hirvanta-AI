@@ -11,6 +11,7 @@ router.post('/login', authRateLimiter, asyncHandler(AuthController.login));
 router.get('/me', authenticateJwt, asyncHandler(AuthController.getMe));
 router.get('/google/url', authenticateJwt, asyncHandler(AuthController.getGoogleAuthUrl));
 router.get('/google/callback', asyncHandler(AuthController.handleGoogleCallback));
+router.post('/google/revoke', authenticateJwt, asyncHandler(AuthController.revokeGoogle));
 router.get('/google/status', authenticateJwt, asyncHandler(AuthController.getGoogleStatus));
 
 export default router;

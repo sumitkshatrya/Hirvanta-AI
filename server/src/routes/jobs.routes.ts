@@ -12,7 +12,10 @@ router.post('/autopilot/trigger', authenticateJwt, enforceTenantIsolation, async
 router.post('/autopilot/toggle', authenticateJwt, enforceTenantIsolation, asyncHandler(JobsController.toggleAutopilot));
 router.post('/autopilot/stop-all', authenticateJwt, enforceTenantIsolation, asyncHandler(JobsController.stopAllTasks));
 
+router.get('/linkedin-reviews', authenticateJwt, enforceTenantIsolation, asyncHandler(JobsController.linkedinReviews));
+router.post('/linkedin-reviews', authenticateJwt, enforceTenantIsolation, asyncHandler(JobsController.linkedinReviews));
 router.get('/sources/health', authenticateJwt, asyncHandler(JobsController.getSourceHealth));
+router.get('/audit/suspicious-defaults', authenticateJwt, asyncHandler(JobsController.previewSuspiciousDefaults));
 router.get('/companies', authenticateJwt, asyncHandler(JobsController.listCompanies));
 router.get('/preferences', authenticateJwt, enforceTenantIsolation, asyncHandler(JobsController.getSearchPreferences));
 router.post('/preferences', authenticateJwt, enforceTenantIsolation, asyncHandler(JobsController.saveSearchPreference));

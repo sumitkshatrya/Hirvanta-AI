@@ -1,3 +1,5 @@
+import { linkedinJobLink, saveAlert } from '../services/linkedinAlerts';
+import { Notification as ReviewNotification } from '../models/Notification';
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
@@ -39,6 +41,7 @@ export class JobsController {
         $or: [
           { title: { $regex: escaped, $options: 'i' } },
           { company: { $regex: escaped, $options: 'i' } },
+          { inferredSkills: { $regex: escaped, $options: 'i' } },
           { skillsRequired: { $regex: escaped, $options: 'i' } },
         ],
       });
@@ -51,9 +54,9 @@ export class JobsController {
         .filter(Boolean);
       if (skillTokens.length > 0) {
         andClauses.push({
-          $or: skillTokens.map((sk) => {
+          $or: skillTokens.flatMap((sk) => {
             const esc = sk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            return { skillsRequired: { $regex: esc, $options: 'i' } };
+            return ['skillsRequired', 'inferredSkills'].map(key => ({ [key]: { $regex: esc, $options: 'i' } }));
           }),
         });
       }
@@ -193,9 +196,30 @@ export class JobsController {
     });
   }
 
+  public static async linkedinReviews(req: AuthenticatedRequest, res: Response) {
+    const scope = { userId: req.userId!, organizationId: req.organizationId ?? null };
+    if (req.method === 'POST') {
+      const url = typeof req.body?.url === 'string' && linkedinJobLink(req.body.url);
+      if (!url) {
+        res.status(400).json({ message: 'Enter a direct LinkedIn jobs/view link with a numeric ID.' });
+        return;
+      }
+      await saveAlert(scope.userId, scope.organizationId, 'manual', 'manual', url);
+    }
+    const reviews = await ReviewNotification.find({ ...scope, 'metadata.kind': 'linkedin_review' })
+      .sort({ createdAt: -1 }).limit(50).select('link createdAt').lean();
+    res.json({ links: [...new Set(reviews.map(row => linkedinJobLink(row.link || '')).filter(Boolean))] });
+  }
+
   public static async getSourceHealth(_req: AuthenticatedRequest, res: Response): Promise<void> {
     const health = await JobSourceHealth.find().sort({ source: 1 }).lean();
     res.json({ success: true, sources: health });
+  }
+
+  public static async previewSuspiciousDefaults(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
+    const report = await discoveryService.previewSuspiciousJobDefaults(limit);
+    res.json({ success: true, ...report });
   }
 
   public static async listCompanies(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -210,7 +234,7 @@ export class JobsController {
   }
 
   public static async getSearchPreferences(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const preferences = await JobSearchPreference.find({ userId: req.userId })
+    const preferences = await JobSearchPreference.find({ organizationId: req.organizationId ?? null, userId: req.userId })
       .sort({ isDefault: -1, updatedAt: -1 })
       .lean();
     res.json({ success: true, preferences });
@@ -219,10 +243,10 @@ export class JobsController {
   public static async saveSearchPreference(req: AuthenticatedRequest, res: Response): Promise<void> {
     const validated = JobSearchPreferenceSchema.parse(req.body);
     if (validated.isDefault) {
-      await JobSearchPreference.updateMany({ userId: req.userId }, { $set: { isDefault: false } });
+      await JobSearchPreference.updateMany({ organizationId: req.organizationId ?? null, userId: req.userId }, { $set: { isDefault: false } });
     }
     const preference = await JobSearchPreference.findOneAndUpdate(
-      { userId: req.userId, name: validated.name },
+      { organizationId: req.organizationId ?? null, userId: req.userId, name: validated.name },
       {
         userId: req.userId,
         organizationId: req.organizationId,
@@ -288,18 +312,7 @@ export class JobsController {
   }
 
   public static async triggerDiscovery(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const [settings, profile] = await Promise.all([
-      req.userId ? AutomationSettings.findOne({ userId: req.userId }).lean() : null,
-      req.userId ? CandidateProfile.findOne({ userId: req.userId }).select('currentLocation preferences').lean() : null,
-    ]);
-
-    const approved = settings?.approvedSources?.length ? (settings.approvedSources as any) : undefined;
-    const searchPrefs = {
-      keywords: profile?.preferences?.desiredJobTitles?.[0],
-      location: profile?.preferences?.desiredCountries?.[0] || profile?.currentLocation,
-    };
-
-    const result = await discoveryService.discoverAllJobs(approved, searchPrefs);
+    const result = await discoveryService.discoverForUser(req.userId!);
     res.json({
       success: true,
       message: `Job discovery completed. Discovered: ${result.totalDiscovered}, New: ${result.totalNew}`,
@@ -325,7 +338,7 @@ export class JobsController {
       autopilot: {
         ...engineStatus,
         userEnabled: settings?.enabled ?? false,
-        lastUserRunAt: settings?.lastAutonomousRunAt || engineStatus.lastRunAt,
+        lastUserRunAt: settings?.lastAutonomousRunAt || null,
         pendingManualHandoffs: pendingHandoffs,
         activeBackgroundTasks: activeWorkers,
       },

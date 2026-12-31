@@ -65,7 +65,7 @@ export class ApplicationGenerationService {
     // 3. Generate Truthful Answers to Standard Screening Questions
     const answers = await this.generateTruthfulAnswers(profile, job);
 
-    const isApproved = Boolean(options.approved);
+    const isApproved = Boolean(options.approved) && answers.every(answer => answer.confidence > 0);
 
     // 4. Save Application
     const application = await Application.findOneAndUpdate(
@@ -139,47 +139,16 @@ export class ApplicationGenerationService {
     const topProjects = profile.projects.slice(0, 2).map((p) => p.name).join(', ');
     const topSkills = profile.skills.slice(0, 5).map((s) => s.name).join(', ');
 
-    const fallbackTemplate = () => {
-      const topSkillsList = profile.skills.slice(0, 4).map((s) => s.name).join(', ');
-      return `Dear Hiring Team at ${job.company},
-
-I am writing to express my strong enthusiasm for the ${job.title} position currently open at ${job.company}. With over ${profile.yearsOfExperience} years of dedicated engineering experience specializing in ${profile.headline}, I am confident in my ability to make an immediate impact on your technical initiatives.
-
-Throughout my career, I have developed deep proficiency in ${topSkillsList}. I take pride in architecting reliable, high-performance distributed systems, maintaining clean code standards, and collaborating cross-functionally to deliver measurable user value.
-
-${job.company}'s engineering reputation and current growth trajectory make this an especially compelling opportunity. I welcome the opportunity to discuss how my technical background and problem-solving abilities align with your team's roadmap.
-
-Thank you for your time and consideration.
-
-Sincerely,
-${profile.fullName}
-${profile.email} | ${profile.phone}`;
-    };
-
-    const systemPrompt = `You are an expert Executive Career Advisor. Write a compelling, highly professional cover letter.
-RULES:
-1. ONLY reference verified facts from the candidate's profile (name, headline, skills, years of experience, projects).
-2. NEVER fabricate past titles, metrics, or employers not present in the profile.
-3. Tailor the tone to ${job.company} and the role of ${job.title}.
-4. Length: 3-4 concise paragraphs (under 350 words). Include a professional closing.`;
-
-    const userPrompt = `Candidate Details:
-Name: ${profile.fullName}
-Headline: ${profile.headline}
-Experience: ${profile.yearsOfExperience} years
-Skills: ${topSkills}
-Key Projects: ${topProjects}
-
-Target Role: ${job.title}
-Target Company: ${job.company}
-Job Requirements: ${job.skillsRequired.join(', ')}`;
-
-    try {
-      const letter = await this.aiService.generateText(systemPrompt, userPrompt, fallbackTemplate);
-      return letter || fallbackTemplate();
-    } catch {
-      return fallbackTemplate();
-    }
+    return [
+      'Dear Hiring Team at ' + job.company + ',',
+      'I am applying for the ' + job.title + ' position.',
+      profile.headline && 'My background is in ' + profile.headline + '.',
+      topSkills && 'My skills include ' + topSkills + '.',
+      topProjects && 'My projects include ' + topProjects + '.',
+      'I would welcome the opportunity to discuss my work with your team.',
+      'Sincerely,',
+      profile.fullName,
+    ].filter(Boolean).join('\n\n');
   }
 
   /**
@@ -193,42 +162,40 @@ Job Requirements: ${job.skillsRequired.join(', ')}`;
       {
         question: 'Are you legally authorized to work in the country where this job is located?',
         answer: profile.preferences.workAuthorization.length > 0
-          ? `Yes, authorized (${profile.preferences.workAuthorization.join(', ')})`
-          : 'Yes, legally authorized to work.',
+          ? profile.preferences.workAuthorization.join(', ')
+          : 'Review required',
         fieldType: 'radio',
-        confidence: 100,
+        confidence: 0,
         sourceField: 'preferences.workAuthorization',
       },
       {
         question: 'Will you now or in the future require visa sponsorship for employment?',
-        answer: profile.preferences.workAuthorization.some((w) => w.toLowerCase().includes('sponsorship'))
-          ? 'Yes, sponsorship required.'
-          : 'No, does not require sponsorship.',
+        answer: 'Review required',
         fieldType: 'radio',
-        confidence: 100,
+        confidence: 0,
         sourceField: 'preferences.workAuthorization',
       },
       {
         question: 'What is your current notice period / available start date?',
-        answer: `${profile.preferences.noticePeriodDays} days notice period. Available to start promptly upon offer.`,
+        answer: profile.preferences.noticePeriodDays == null ? 'Review required' : profile.preferences.noticePeriodDays + ' days notice period.',
         fieldType: 'text',
-        confidence: 100,
+        confidence: profile.preferences.noticePeriodDays == null ? 0 : 100,
         sourceField: 'preferences.noticePeriodDays',
       },
       {
         question: 'What are your salary expectations for this role?',
-        answer: profile.preferences.minSalary
+        answer: profile.preferences.minSalary && profile.preferences.currency
           ? `${profile.preferences.currency} ${profile.preferences.minSalary.toLocaleString()} - ${profile.preferences.maxSalary ? profile.preferences.maxSalary.toLocaleString() : 'Negotiable'}`
-          : 'Open to competitive compensation commensurate with the role and market rates.',
+          : 'Review required',
         fieldType: 'text',
-        confidence: 95,
+        confidence: profile.preferences.minSalary && profile.preferences.currency ? 95 : 0,
         sourceField: 'preferences.minSalary',
       },
       {
         question: `Why are you interested in joining ${job.company} as a ${job.title}?`,
-        answer: `I am deeply inspired by ${job.company}'s mission and technical standard. Given my verified expertise in ${profile.skills.slice(0, 3).map((s) => s.name).join(', ')}, I am eager to apply my background to help scale your products and deliver exceptional user experiences.`,
+        answer: 'Review required',
         fieldType: 'textarea',
-        confidence: 90,
+        confidence: 0,
       },
       {
         question: 'What is your preferred work arrangement?',

@@ -306,6 +306,9 @@ export const ApplicationsPage: React.FC = () => {
                         </td>
                         <td className="p-4"><StatusPill status={app.status} /></td>
                         <td className="p-4 font-mono text-[11px] text-slate-400">
+                          {app.submissionResult?.evidenceType === 'manual_receipt' ? 'Self-reported / ' :
+                            app.submissionResult?.verified ? 'Provider confirmed / ' :
+                            app.submissionResult?.uncertainOutcome ? 'Needs reconciliation / ' : ''}
                           {app.submissionResult?.confirmationId || '—'}
                         </td>
                         <td className="p-4 text-slate-500 text-[11px]">

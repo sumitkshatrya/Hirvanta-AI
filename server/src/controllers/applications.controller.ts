@@ -1,3 +1,4 @@
+import { inputVersion } from '../services/submissionPolicy';
 import { Response } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
@@ -22,15 +23,17 @@ async function upsertApprovedSnapshot(
   req: AuthenticatedRequest,
   application: any
 ): Promise<void> {
-  const [profile, resume] = await Promise.all([
+  const [profile, resume, listing] = await Promise.all([
     CandidateProfile.findOne({ userId: req.userId }).lean().catch(() => null),
     application.tailoredResumeId
       ? ResumeVersion.findById(application.tailoredResumeId).lean().catch(() => null)
       : Promise.resolve(null),
+    Job.findById(application.jobId).lean(),
   ]);
 
+  const version = profile && listing ? inputVersion(profile, listing, application) : undefined;
   await ApprovedSnapshot.findOneAndUpdate(
-    { userId: req.userId, applicationId: application._id },
+    { userId: req.userId, applicationId: application._id, inputVersion: version },
     {
       $setOnInsert: {
         userId: req.userId,
@@ -39,6 +42,7 @@ async function upsertApprovedSnapshot(
         jobId: application.jobId,
       },
       $set: {
+        inputVersion: version,
         candidateProfileSnapshot: profile || { userId: req.userId },
         resumeSnapshot: resume || {
           tailoredResumeContent: application.tailoredResumeContent || '',
@@ -256,11 +260,15 @@ export class ApplicationsController {
       return;
     }
 
-    if (['applied', 'under_review', 'interview', 'offer'].includes(application.status)) {
+    if (['submitting', 'applied', 'under_review', 'interview', 'offer'].includes(application.status)) {
       res.status(400).json({ success: false, message: 'Cannot modify an already submitted application' });
       return;
     }
 
+    if (validated.coverLetter !== undefined || validated.answers !== undefined || validated.approved === false) {
+      application.approvedByUser = false;
+      application.approvedAt = undefined;
+    }
     if (validated.coverLetter !== undefined) {
       application.coverLetter = validated.coverLetter;
     }
@@ -308,7 +316,7 @@ export class ApplicationsController {
     }
 
     const dryRun = Boolean(req.body?.dryRun);
-    const approvedInRequest = Boolean(req.body?.approved);
+    const approvedInRequest = req.body?.approved === true;
     const forceRetry = Boolean(req.body?.forceRetry);
     const idempotencyKey =
       (req.headers['x-idempotency-key'] as string) ||
@@ -410,7 +418,7 @@ export class ApplicationsController {
       confirmationId: confirmationId.trim(),
       submittedAt: new Date(),
       details: notes || 'Manually submitted by candidate via handoff workflow.',
-      verified: true,
+      verified: false,
       uncertainOutcome: false,
       evidenceType: 'manual_receipt',
     };
@@ -636,7 +644,7 @@ export class ApplicationsController {
         confirmationId: payload.confirmationId,
         submittedAt,
         details: payload.notes || `Synced from Chrome Extension (${payload.atsProvider})`,
-        verified: true,
+        verified: false,
         uncertainOutcome: false,
         evidenceType: 'manual_receipt',
         receiptHash,

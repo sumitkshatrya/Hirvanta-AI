@@ -81,7 +81,8 @@ export async function executeQueueTask(queueName: string, data: Record<string, a
         await AutonomousHunterService.getInstance().executeAutonomousCycle(data.userId);
       } else {
         const approved = Array.isArray(data?.approvedSources) ? data.approvedSources : undefined;
-        await discoveryService.discoverAllJobs(approved);
+        if (data?.userId) await discoveryService.discoverForUser(data.userId, approved);
+        else await discoveryService.discoverAllJobs(approved);
       }
       break;
     }
@@ -378,6 +379,9 @@ async function main() {
 
   await prepareMongoDns(config.mongoUri);
   await mongoose.connect(config.mongoUri, { serverSelectionTimeoutMS: 15000 });
+  if (process.env.AUTOPILOT_OWNER === 'worker') {
+    AutonomousHunterService.getInstance().startAutopilotLoop(10 * 60 * 1000);
+  }
   logger.info('Worker cluster connected to MongoDB database successfully.');
   await QueueService.getInstance().waitUntilReady();
 
@@ -399,6 +403,7 @@ async function main() {
 }
 
 const shutdown = async () => {
+  if (process.env.AUTOPILOT_OWNER === 'worker') AutonomousHunterService.getInstance().stopAutopilotLoop();
   logger.info('Shutting down background workers gracefully...');
   isRunning = false;
   for (const w of bullWorkers) {

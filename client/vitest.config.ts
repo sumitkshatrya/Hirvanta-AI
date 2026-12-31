@@ -7,11 +7,8 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     pool: 'forks',
-    poolOptions: {
-      forks: {
-        singleFork: true,
-      },
-    },
+    fileParallelism: false,
+    isolate: true,
     include: ['client/test/**/*.test.ts', 'client/test/**/*.test.tsx'],
   },
 });

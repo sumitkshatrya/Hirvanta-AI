@@ -1,10 +1,10 @@
 import { Response } from 'express';
 import { z } from 'zod';
 import { AuthenticatedRequest } from '../middleware/auth';
-import { CandidateProfile } from '../models/CandidateProfile';
 import { Company } from '../models/Company';
 import { RecruiterContact } from '../models/RecruiterContact';
 import { StartupIntelligenceService } from '../services/StartupIntelligenceService';
+import { resolveSearch } from '../services/savedSearch';
 import { toCompanySlug } from '../utils/companyLinks';
 
 const startupService = new StartupIntelligenceService();
@@ -25,19 +25,13 @@ export class StartupsController {
   }
 
   public static async discoverStartups(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const profile = req.userId
-      ? await CandidateProfile.findOne({ userId: req.userId })
-          .select('currentLocation preferences')
-          .lean()
-          .catch(() => null)
-      : null;
+    const searchPrefs = req.userId
+      ? await resolveSearch(req.userId).catch(() => undefined)
+      : undefined;
 
-    const searchPrefs = {
-      keywords: profile?.preferences?.desiredJobTitles?.[0],
-      location: profile?.preferences?.desiredCountries?.[0] || profile?.currentLocation,
-    };
-
-    const result = await startupService.discoverAndEnrichStartups(searchPrefs);
+    const result = await startupService.discoverAndEnrichStartups(
+      searchPrefs ? { keywords: searchPrefs.keywords, location: searchPrefs.location } : undefined
+    );
     res.json({
       success: true,
       message: `Startup discovery finished. Found ${result.totalDiscovered} listings (${result.totalNew} new) and enriched ${result.enrichedCount} startup website(s).`,

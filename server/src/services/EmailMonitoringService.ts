@@ -1,3 +1,5 @@
+import { AutomationSettings } from '../models/AutomationSettings';
+import { alertLinks, saveAlert } from './linkedinAlerts';
 import { Application } from '../models/Application';
 import { EmailAccount } from '../models/EmailAccount';
 import { Notification } from '../models/Notification';
@@ -47,9 +49,11 @@ export class EmailMonitoringService {
     const authClient = await GoogleOAuthService.getInstance().getAuthenticatedClient(account);
     const gmail = google.gmail({ version: 'v1', auth: authClient });
 
+    const settings = await AutomationSettings.findOne({ userId }).lean();
+    const alerts = settings?.importLinkedInAlerts === true;
     const listRes = await gmail.users.messages.list({
       userId: 'me',
-      q: 'newer_than:14d (interview OR application OR offer OR recruiter OR hiring OR assessment OR candidate OR unfortunately)',
+      q: 'newer_than:14d (interview OR application OR offer OR recruiter OR hiring OR assessment OR candidate OR unfortunately' + (alerts ? ' OR from:jobs-noreply@linkedin.com' : '') + ')',
       maxResults: 20,
     });
 
@@ -87,6 +91,15 @@ export class EmailMonitoringService {
         // Skip our own sent notifications
         if (senderEmail === account.emailAddress.toLowerCase()) continue;
 
+        if (/^jobs-.*@linkedin\.com$/i.test(senderEmail)) {
+          if (!alerts) continue;
+          const auth = headers.find(h => h.name.toLowerCase() === 'authentication-results')?.value || '';
+          for (const link of alertLinks(senderEmail, auth, msgRes.data.payload)) {
+            await saveAlert(userId, settings?.organizationId, account._id.toString(), stub.id, link);
+          }
+          messagesProcessed++;
+          continue;
+        }
         const body = this.extractPlainTextFromGmailPayload(msgRes.data?.payload);
         messagesProcessed++;
 
@@ -96,7 +109,7 @@ export class EmailMonitoringService {
         if (result.classification === 'rejection') rejectionsDetected++;
         if (result.isOffer) offersDetected++;
       } catch (err: any) {
-        logger.warn(`Failed to process Gmail message ${stub.id}: ${err.message}`);
+        logger.warn('Gmail message processing failed');
       }
     }
 
@@ -269,6 +282,7 @@ Return JSON:
   ): Promise<{
     classification: EmailReplyClassification;
     updatedApplication: boolean;
+    ambiguousReviewRequired?: boolean;
     isOffer?: boolean;
   }> {
     const analysis = await this.classifyEmailReply(senderEmail, subject, body);
@@ -288,6 +302,8 @@ Return JSON:
 
     // Link email to the matching application by company name or sender domain
     let updatedApplication = false;
+    let ambiguousReviewRequired = false;
+    let candidateApplicationIds: string[] = [];
     if (analysis.suggestedApplicationStatus) {
       const senderDomain = senderEmail.split('@')[1]?.split('.')[0]?.toLowerCase() || '';
       const combinedText = `${subject} ${body}`.toLowerCase();
@@ -297,7 +313,7 @@ Return JSON:
         .sort({ updatedAt: -1 })
         .limit(50);
 
-      const matchedApp = apps.find((a: any) => {
+      const matchedApps = apps.filter((a: any) => {
         const company = (a.jobId?.company || '').toLowerCase().trim();
         const contactEmail = (a.jobId?.contactEmail || '').toLowerCase().trim();
         if (contactEmail && contactEmail === senderEmail.toLowerCase().trim()) return true;
@@ -310,6 +326,13 @@ Return JSON:
         }
         return false;
       });
+
+      if (matchedApps.length > 1) {
+        ambiguousReviewRequired = true;
+        candidateApplicationIds = matchedApps.map((a: any) => String(a._id));
+      }
+
+      const matchedApp = matchedApps.length === 1 ? matchedApps[0] : undefined;
 
       if (matchedApp) {
         const companyName = (matchedApp as any).jobId?.company || '';
@@ -370,40 +393,56 @@ Return JSON:
         ? 'info'
         : 'success';
 
-    await Notification.create({
+    const notifPayload = {
       userId,
-      title:
-        analysis.classification === 'interview_invitation'
-          ? 'Interview Invitation Detected'
-          : analysis.isOffer
-          ? 'Offer Communication Detected'
-          : `Recruiter Update: ${subject.slice(0, 50)}`,
-      message:
-        analysis.classification === 'interview_invitation'
-          ? `${senderEmail}: ${analysis.extractedDetails.nextSteps || 'Interview invitation received.'}`
-          : `Received message from ${senderEmail} (${analysis.classification}).`,
+      title: ambiguousReviewRequired
+        ? 'Review Recruiter Reply Match'
+        : analysis.classification === 'interview_invitation'
+        ? 'Interview Invitation Detected'
+        : analysis.isOffer
+        ? 'Offer Communication Detected'
+        : `Recruiter Update: ${subject.slice(0, 50)}`,
+      message: ambiguousReviewRequired
+        ? `Multiple applications matched ${senderEmail}. Review and link this ${analysis.classification} manually.`
+        : analysis.classification === 'interview_invitation'
+        ? `${senderEmail}: ${analysis.extractedDetails.nextSteps || 'Interview invitation received.'}`
+        : `Received message from ${senderEmail} (${analysis.classification}).`,
       type: notifType,
-      link:
-        analysis.classification === 'interview_invitation'
-          ? '/interviews'
-          : analysis.isOffer
-          ? '/offers'
-          : analysis.classification === 'rejection'
-          ? '/rejections'
-          : '/email',
+      link: ambiguousReviewRequired
+        ? '/applications'
+        : analysis.classification === 'interview_invitation'
+        ? '/interviews'
+        : analysis.isOffer
+        ? '/offers'
+        : analysis.classification === 'rejection'
+        ? '/rejections'
+        : '/email',
       metadata: {
+        kind: ambiguousReviewRequired ? 'reply_review' : 'recruiter_reply',
         sender: senderEmail,
         subject,
         emailMessageId,
         classification: analysis.classification,
         extracted: analysis.extractedDetails,
         linkedToApplication: updatedApplication,
+        ...(ambiguousReviewRequired ? { candidateApplicationIds } : {}),
       },
-    });
+    };
+
+    if (emailMessageId) {
+      await Notification.updateOne(
+        { userId, 'metadata.emailMessageId': emailMessageId },
+        { $setOnInsert: notifPayload },
+        { upsert: true }
+      );
+    } else {
+      await Notification.create(notifPayload);
+    }
 
     return {
       classification: analysis.classification,
       updatedApplication,
+      ...(ambiguousReviewRequired ? { ambiguousReviewRequired: true } : {}),
       isOffer: analysis.isOffer,
     };
   }

@@ -1,3 +1,4 @@
+import { ListingEvidence } from '../components/ListingEvidence';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
@@ -203,22 +204,27 @@ export const DiscoverJobsPage: React.FC = () => {
   };
 
   const handleSavePreference = async () => {
+    if (!query.trim()) {
+      setNotice('Enter a job title before saving your search.');
+      return;
+    }
     setSavingPref(true);
     setNotice(null);
     try {
       await api.post('/jobs/preferences', {
-        name: 'India-First Search',
-        titles: debouncedQuery ? [debouncedQuery] : ['Software Engineer'],
-        locations: locationFilter.trim() ? [locationFilter.trim()] : ['India', 'Remote'],
-        workplaceTypes: workplaceType !== 'any' ? [workplaceType] : ['remote', 'hybrid'],
-        employmentTypes: employmentType ? [employmentType] : ['full_time', 'internship'],
+        name: 'My job search',
+        experienceLevels: [],
+        titles: query.trim() ? [query.trim()] : [],
+        locations: locationFilter.trim() ? [locationFilter.trim()] : [],
+        workplaceTypes: workplaceType !== 'any' ? [workplaceType] : [],
+        employmentTypes: employmentType ? [employmentType] : [],
         fresherFriendly: experienceMode === 'fresher' || (activeExperienceYears !== undefined && activeExperienceYears <= 1),
         maxExperienceYears: activeExperienceYears !== undefined ? Math.round(activeExperienceYears) : undefined,
         minLpa: minLpa ? Number(minLpa) : undefined,
         indiaFirst,
         isDefault: true,
       });
-      setNotice('Saved India-first job search preferences.');
+      setNotice('Saved job search preferences.');
     } catch (err: any) {
       setNotice(err.response?.data?.message || 'Could not save search preference');
     } finally {
@@ -254,7 +260,7 @@ export const DiscoverJobsPage: React.FC = () => {
     }
     const minK = Math.round(job.salaryMin / 1000);
     const maxK = job.salaryMax ? Math.round(job.salaryMax / 1000) : null;
-    return maxK ? `${job.salaryCurrency || 'USD'} ${minK}k - ${maxK}k` : `${job.salaryCurrency || 'USD'} ${minK}k`;
+    return maxK ? `${job.salaryCurrency || 'Currency unspecified'} ${minK}k - ${maxK}k` : `${job.salaryCurrency || 'Currency unspecified'} ${minK}k`;
   };
 
   const popularSources = [
@@ -279,7 +285,7 @@ export const DiscoverJobsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-adaptive text-white tracking-tight flex items-center gap-2">
-            <span>{verifiedActiveOnly ? 'Verified Active Jobs' : 'Discover Verified Jobs'}</span>
+            <span>{verifiedActiveOnly ? 'Verified Active Jobs' : 'Discover Jobs'}</span>
             {pagination.total > 0 && (
               <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
                 {pagination.total.toLocaleString()} listings
@@ -617,10 +623,10 @@ export const DiscoverJobsPage: React.FC = () => {
                       </div>
                       <span
                         className="text-[10px] text-emerald-400 inline-flex items-center gap-1 font-mono shrink-0"
-                        title={job.lastVerifiedAt ? `Verified ${new Date(job.lastVerifiedAt).toLocaleString()}` : 'Active'}
+                        title={job.verificationHttpStatus && job.lastVerifiedAt ? `Verified ${new Date(job.lastVerifiedAt).toLocaleString()}` : 'No URL check recorded'}
                       >
                         <CheckCircle2 className="w-3 h-3" />
-                        {job.listingStatus || 'active'}
+                        {job.listingStatus || 'unverified'}
                         {job.verificationHttpStatus ? ` (${job.verificationHttpStatus})` : ''}
                       </span>
                     </div>
@@ -654,6 +660,7 @@ export const DiscoverJobsPage: React.FC = () => {
                       )}
                     </div>
 
+                    <ListingEvidence job={job} />
                     {job.skillsRequired?.length > 0 && (
                       <div className="flex flex-wrap gap-1 pt-1">
                         {job.skillsRequired.slice(0, 4).map((skill: string, i: number) => (
