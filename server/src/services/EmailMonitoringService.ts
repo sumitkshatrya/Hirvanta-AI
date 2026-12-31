@@ -386,7 +386,7 @@ Return JSON:
       }
     }
 
-    const notifType =
+    const notifType: 'interview_alert' | 'info' | 'success' =
       analysis.classification === 'interview_invitation'
         ? 'interview_alert'
         : analysis.classification === 'rejection'
