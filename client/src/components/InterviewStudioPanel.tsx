@@ -7,7 +7,8 @@ export const InterviewStudioPanel: React.FC = () => {
   const qc = useQueryClient();
   const [targetRole, setTargetRole] = useState('MERN Stack Developer');
   const [companyName, setCompanyName] = useState('');
-  const [roundType, setRoundType] = useState<'technical' | 'hr' | 'resume_based' | 'system_design'>('technical');
+  const [roundType, setRoundType] = useState<'technical' | 'hr' | 'behavioral' | 'mixed' | 'resume_based' | 'system_design'>('technical');
+  const [language, setLanguage] = useState<'en' | 'hinglish'>('en');
   const [activeSession, setActiveSession] = useState<any>(null);
   const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
   const [listeningId, setListeningId] = useState<string | null>(null);
@@ -26,6 +27,7 @@ export const InterviewStudioPanel: React.FC = () => {
           targetRole,
           companyName: companyName || undefined,
           roundType,
+          language,
         })
       ).data,
     onSuccess: (res) => {
@@ -55,6 +57,7 @@ export const InterviewStudioPanel: React.FC = () => {
           questionId,
           answer,
           inputMode,
+          idempotencyKey: `${sessionId}:${questionId}:${answer.length}`,
         })
       ).data,
     onSuccess: (res) => {
@@ -64,6 +67,33 @@ export const InterviewStudioPanel: React.FC = () => {
     },
     onError: (err: any) => {
       setErrorMsg(err?.response?.data?.message || err.message || 'Could not submit answer.');
+    },
+  });
+
+  const skipMutation = useMutation({
+    mutationFn: async ({ sessionId, questionId }: { sessionId: string; questionId: string }) =>
+      (await api.post(`/career-studio/interviews/${sessionId}/skip`, { questionId })).data,
+    onSuccess: (res) => {
+      setActiveSession(res.session);
+      qc.invalidateQueries({ queryKey: ['interview-studio-sessions'] });
+    },
+  });
+
+  const pauseResumeMutation = useMutation({
+    mutationFn: async ({ sessionId, pause }: { sessionId: string; pause: boolean }) =>
+      (await api.post(`/career-studio/interviews/${sessionId}/${pause ? 'pause' : 'resume'}`)).data,
+    onSuccess: (res) => {
+      setActiveSession(res.session);
+      qc.invalidateQueries({ queryKey: ['interview-studio-sessions'] });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (sessionId: string) =>
+      (await api.delete(`/career-studio/interviews/${sessionId}`)).data,
+    onSuccess: () => {
+      setActiveSession(null);
+      qc.invalidateQueries({ queryKey: ['interview-studio-sessions'] });
     },
   });
 
@@ -107,7 +137,7 @@ export const InterviewStudioPanel: React.FC = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
         <input
           type="text"
           className="input input-bordered input-sm surface-subpanel bg-slate-950 border-slate-800 text-adaptive text-slate-200"
@@ -128,9 +158,19 @@ export const InterviewStudioPanel: React.FC = () => {
           onChange={(e) => setRoundType(e.target.value as any)}
         >
           <option value="technical">Technical Round</option>
+          <option value="behavioral">Behavioral (STAR)</option>
+          <option value="mixed">Mixed Adaptive</option>
           <option value="resume_based">Resume Deep-Dive</option>
-          <option value="hr">HR & Behavioral (STAR)</option>
+          <option value="hr">HR Screening</option>
           <option value="system_design">System Design</option>
+        </select>
+        <select
+          className="select select-bordered select-sm surface-subpanel bg-slate-950 border-slate-800 text-adaptive text-slate-200"
+          value={language}
+          onChange={(e) => setLanguage(e.target.value as 'en' | 'hinglish')}
+        >
+          <option value="en">English</option>
+          <option value="hinglish">Hinglish</option>
         </select>
         <button
           type="button"
@@ -148,10 +188,31 @@ export const InterviewStudioPanel: React.FC = () => {
             <div className="text-sm font-semibold text-adaptive text-white">
               {activeSession.targetRole} {activeSession.companyName ? `@ ${activeSession.companyName}` : ''} ({activeSession.roundType})
             </div>
-            <div className="flex gap-2 text-xs">
+            <div className="flex flex-wrap gap-2 text-xs items-center">
               <span className="badge badge-primary badge-outline">Overall: {activeSession.overallScore}/100</span>
               <span className="badge badge-info badge-outline">Comm: {activeSession.communicationScore}/100</span>
               <span className="badge badge-success badge-outline">Tech: {activeSession.technicalScore}/100</span>
+              {activeSession.status !== 'completed' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    pauseResumeMutation.mutate({
+                      sessionId: activeSession._id,
+                      pause: activeSession.status !== 'paused',
+                    })
+                  }
+                  className="btn btn-xs btn-outline"
+                >
+                  {activeSession.status === 'paused' ? 'Resume' : 'Pause'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => deleteMutation.mutate(activeSession._id)}
+                className="btn btn-xs btn-outline btn-error"
+              >
+                Delete Transcript
+              </button>
             </div>
           </div>
 
@@ -167,16 +228,35 @@ export const InterviewStudioPanel: React.FC = () => {
                   </span>
                 </div>
 
-                {q.userAnswer ? (
-                  <div className="text-xs space-y-1 surface-subpanel bg-slate-950 p-3 rounded-lg border border-slate-800">
+                {q.skipped ? (
+                  <div className="text-xs text-slate-500 italic">Question skipped.</div>
+                ) : q.userAnswer ? (
+                  <div className="text-xs space-y-1.5 surface-subpanel bg-slate-950 p-3 rounded-lg border border-slate-800">
                     <div className="text-slate-300">
                       <span className="font-semibold text-slate-400">Your Answer:</span> {q.userAnswer}
                     </div>
-                    <div className="text-blue-400 font-medium">
-                      Scores — Communication: {q.communicationScore}/100 | Technical: {q.technicalScore}/100
-                    </div>
+                    {q.rubric && (
+                      <div className="flex flex-wrap gap-2 text-[11px] font-mono text-blue-300">
+                        <span>Relevance: {q.rubric.relevance}/100</span>
+                        <span>Structure: {q.rubric.structure}/100</span>
+                        <span>Specificity: {q.rubric.specificity}/100</span>
+                        <span>Accuracy: {q.rubric.accuracy !== null ? `${q.rubric.accuracy}/100` : 'N/A'}</span>
+                      </div>
+                    )}
+                    {q.citedExcerpts?.length > 0 && (
+                      <div className="text-slate-400">
+                        <span className="font-semibold">Cited:</span> &ldquo;{q.citedExcerpts[0]}&rdquo;
+                      </div>
+                    )}
                     <div className="text-emerald-300">{q.feedback}</div>
-                    <div className="text-slate-400">Ideal Outline: {q.idealOutline}</div>
+                    {q.groundedSampleResponse && (
+                      <div className="text-slate-300 bg-slate-900/70 p-2 rounded border border-slate-800">
+                        <span className="font-semibold text-slate-400">Grounded Sample:</span> {q.groundedSampleResponse}
+                      </div>
+                    )}
+                    {q.nextPracticeTask && (
+                      <div className="text-amber-300">Next Practice: {q.nextPracticeTask}</div>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -200,9 +280,24 @@ export const InterviewStudioPanel: React.FC = () => {
                       </button>
                       <button
                         type="button"
+                        className="btn btn-xs btn-outline"
+                        disabled={activeSession.status === 'paused' || skipMutation.isPending}
+                        onClick={() =>
+                          skipMutation.mutate({
+                            sessionId: activeSession._id,
+                            questionId: q.questionId,
+                          })
+                        }
+                      >
+                        Skip
+                      </button>
+                      <button
+                        type="button"
                         className="btn btn-xs btn-primary gap-1"
                         disabled={
-                          (answerDrafts[q.questionId] || '').trim().length < 5 || answerMutation.isPending
+                          activeSession.status === 'paused' ||
+                          (answerDrafts[q.questionId] || '').trim().length < 5 ||
+                          answerMutation.isPending
                         }
                         onClick={() =>
                           answerMutation.mutate({

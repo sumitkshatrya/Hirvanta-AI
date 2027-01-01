@@ -122,6 +122,31 @@ export type JobSource =
 
 export type ListingStatus = 'active' | 'expired' | 'unverified';
 
+export type ListingRiskLevel =
+  | 'insufficient_evidence'
+  | 'no_detected_signals'
+  | 'review_required'
+  | 'high_risk';
+
+export interface IListingRiskReason {
+  code: string;
+  severity: 'info' | 'warning' | 'high';
+  summary: string;
+  evidence: string;
+  action: string;
+}
+
+export interface IListingRiskAssessment {
+  version: string;
+  status: ListingRiskLevel;
+  reasons: IListingRiskReason[];
+  assessedAt: string;
+  listingHash: string;
+  disclaimer: string;
+  falsePositiveReportCount?: number;
+  lastFalsePositiveReportAt?: string;
+}
+
 export interface INormalizedJob {
   id?: string;
   sourceId: string;
@@ -171,6 +196,59 @@ export interface INormalizedJob {
   expiresAt?: string;
   rawData?: Record<string, any>;
   embedding?: number[];
+  riskAssessment?: IListingRiskAssessment;
+}
+
+export type ResearchFactStatus = 'verified' | 'conflicting' | 'stale' | 'unknown';
+
+export interface ICompanyResearchFact {
+  key: string;
+  label: string;
+  value: string | null;
+  status: ResearchFactStatus;
+  sourceUrl?: string;
+  retrievedAt?: string;
+  conflictingValues?: Array<{
+    value: string;
+    sourceUrl?: string;
+    retrievedAt?: string;
+  }>;
+}
+
+export interface ICompanyResearchProfile {
+  companyId: string;
+  name: string;
+  slug: string;
+  domain?: string;
+  verificationStatus: 'verified' | 'unverified' | 'flagged';
+  overview: ICompanyResearchFact;
+  industry: ICompanyResearchFact;
+  products: ICompanyResearchFact;
+  recentDevelopments: Array<{
+    title: string;
+    summary: string;
+    sourceUrl?: string;
+    retrievedAt: string;
+    status: ResearchFactStatus;
+  }>;
+  interviewQuestions: Array<{
+    question: string;
+    category: string;
+    sourceUrl?: string;
+    retrievedAt: string;
+  }>;
+  openings: Array<{
+    _id: string;
+    title: string;
+    location: string;
+    source: string;
+    applicationUrl: string;
+    discoveredAt: string;
+  }>;
+  cacheStatus: 'fresh' | 'stale' | 'unavailable';
+  cachedAt?: string;
+  expiresAt?: string;
+  providerUnavailableReason?: string;
 }
 
 export type MatchRecommendation =

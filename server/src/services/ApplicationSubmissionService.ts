@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ApprovedSnapshot } from '../models/ApprovedSnapshot';
 import { inputVersion, reserveAttempt } from './submissionPolicy';
+import { assessJobRisk } from './jobRiskScreening';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -1309,6 +1310,18 @@ export class ApplicationSubmissionService {
     }
 
     if (!options.dryRun) {
+      const risk = assessJobRisk(job);
+      if (risk.status === 'high_risk') {
+        const codes = risk.reasons.filter((r) => r.severity === 'high').map((r) => r.code).join(', ');
+        const riskMsg = `Blocked by scam screening (high_risk${codes ? `: ${codes}` : ''}). Held for manual review.`;
+        application.status = 'manual_handoff';
+        application.submittingStartedAt = undefined;
+        application.handoffReason = riskMsg;
+        application.timeline.push({ status: 'manual_handoff', changedAt: new Date(), notes: riskMsg });
+        await application.save();
+        return application;
+      }
+
       const reason = await submissionReviewReason(application, job);
       if (reason) {
         application.status = 'manual_handoff';
@@ -1483,6 +1496,11 @@ export class ApplicationSubmissionService {
 }
 
 export async function submissionReviewReason(application: IApplicationDocument, job: IJobDocument) {
+  const risk = assessJobRisk(job);
+  if (risk.status === 'high_risk' || risk.status === 'review_required') {
+    const codes = risk.reasons.filter((r) => r.severity !== 'info').map((r) => r.code).join(', ');
+    return `Listing flagged by scam screening (${risk.status}${codes ? `: ${codes}` : ''}). Review before applying.`;
+  }
   if (job.source === 'linkedin') return 'LinkedIn requires manual submission.';
   if (process.env.AUTOPILOT_STOP === 'true' || process.env.ENABLE_PROVIDER_SUBMISSION !== 'true')
     return 'Provider submission is disabled. Review and apply on the employer site.';

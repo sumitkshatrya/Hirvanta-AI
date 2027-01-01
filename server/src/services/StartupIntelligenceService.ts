@@ -1,8 +1,17 @@
 import axios from 'axios';
 import mongoose from 'mongoose';
-import { IStartupProfile, IStartupVacancy, JobSource, StartupQuerySchema } from '@hirvanta/shared';
+import {
+  ICompanyResearchFact,
+  ICompanyResearchProfile,
+  IStartupProfile,
+  IStartupVacancy,
+  JobSource,
+  ResearchFactStatus,
+  StartupQuerySchema,
+} from '@hirvanta/shared';
 import { Job } from '../models/Job';
-import { Company } from '../models/Company';
+import { Company, ICompanyDocument } from '../models/Company';
+import { CompanyNote } from '../models/CompanyNote';
 import { JobDiscoveryService } from './JobDiscoveryService';
 import { validateSafeExternalUrl } from '../utils/network';
 import { resolveCompanyCareerPageUrl, toCompanySlug } from '../utils/companyLinks';
@@ -95,6 +104,23 @@ function matchesVacancyExperience(
   }
 
   return true;
+}
+
+const RESEARCH_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const inFlightResearch = new Map<string, Promise<ICompanyResearchProfile>>();
+
+function normalizeDomainHost(rawUrl?: string): string | undefined {
+  if (!rawUrl) return undefined;
+  try {
+    const u = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);
+    return u.hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return undefined;
+  }
+}
+
+function stripTags(text: string): string {
+  return text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export class StartupIntelligenceService {
@@ -681,6 +707,356 @@ export class StartupIntelligenceService {
         total,
         totalPages,
       },
+    };
+  }
+
+  public async resolveCompanyForResearch(params: {
+    companyId?: string;
+    jobId?: string;
+    domain?: string;
+    slug?: string;
+  }): Promise<ICompanyDocument | null> {
+    if (params.companyId && mongoose.Types.ObjectId.isValid(params.companyId)) {
+      const byId = await Company.findById(params.companyId);
+      if (byId) return byId;
+    }
+
+    if (params.jobId && mongoose.Types.ObjectId.isValid(params.jobId)) {
+      const job = await Job.findById(params.jobId).lean();
+      if (job) {
+        if (job.companyId) {
+          const byJobCompanyId = await Company.findById(job.companyId);
+          if (byJobCompanyId) return byJobCompanyId;
+        }
+        const jobDomain = normalizeDomainHost(job.companyWebsite);
+        if (jobDomain) {
+          const byDomain = await Company.findOne({ domain: jobDomain });
+          if (byDomain) return byDomain;
+        }
+        const slug = toCompanySlug(job.company);
+        if (slug) {
+          const bySlug = await Company.findOne({ slug });
+          if (bySlug) return bySlug;
+        }
+      }
+    }
+
+    const normDomain = normalizeDomainHost(params.domain);
+    if (normDomain) {
+      const byDomain = await Company.findOne({ domain: normDomain });
+      if (byDomain) return byDomain;
+    }
+
+    if (params.slug) {
+      return Company.findOne({ slug: toCompanySlug(params.slug) });
+    }
+
+    return null;
+  }
+
+  public async getCompanyResearch(
+    params: { companyId?: string; jobId?: string; domain?: string; slug?: string },
+    options: { forceRefresh?: boolean; now?: Date } = {}
+  ): Promise<ICompanyResearchProfile | null> {
+    const company = await this.resolveCompanyForResearch(params);
+    if (!company) return null;
+
+    const now = options.now || new Date();
+    const cache = company.researchCache;
+    if (
+      !options.forceRefresh &&
+      cache?.data &&
+      cache.expiresAt &&
+      new Date(cache.expiresAt).getTime() > now.getTime()
+    ) {
+      return {
+        ...(cache.data as ICompanyResearchProfile),
+        cacheStatus: 'fresh',
+      };
+    }
+
+    const key = company._id.toString();
+    const existingInFlight = inFlightResearch.get(key);
+    if (existingInFlight) {
+      return existingInFlight;
+    }
+
+    const work = this.computeCompanyResearch(company, now, cache)
+      .finally(() => {
+        inFlightResearch.delete(key);
+      });
+
+    inFlightResearch.set(key, work);
+    return work;
+  }
+
+  private async computeCompanyResearch(
+    company: ICompanyDocument,
+    now: Date,
+    staleCache?: ICompanyDocument['researchCache']
+  ): Promise<ICompanyResearchProfile> {
+    const retrievedAt = now.toISOString();
+    const companyIdStr = company._id.toString();
+
+    // Query openings scoped strictly to this company identity (companyId or verified domain/slug)
+    const openingFilter: Record<string, any> = { isExpired: { $ne: true } };
+    if (company.domain) {
+      openingFilter.$or = [
+        { companyId: company._id },
+        { companyWebsite: { $regex: company.domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } },
+      ];
+    } else {
+      openingFilter.$or = [
+        { companyId: company._id },
+        { company: company.name },
+      ];
+    }
+
+    const openingDocs = await Job.find(openingFilter)
+      .sort({ discoveredAt: -1 })
+      .limit(10)
+      .select('_id title location source applicationUrl discoveredAt')
+      .lean();
+
+    const openings = openingDocs.map((j: any) => ({
+      _id: j._id.toString(),
+      title: j.title,
+      location: j.location || 'Not specified',
+      source: j.source,
+      applicationUrl: j.applicationUrl,
+      discoveredAt: j.discoveredAt ? new Date(j.discoveredAt).toISOString() : retrievedAt,
+    }));
+
+    // Attempt permitted public fetch from official website if available
+    let fetchedMeta: { title?: string; description?: string; keywords?: string; sourceUrl?: string } | null = null;
+    let providerUnavailableReason: string | undefined;
+
+    if (company.website) {
+      try {
+        const urlCheck = await validateSafeExternalUrl(company.website, {
+          allowLoopbackInTest: true,
+          resolveDns: process.env.NODE_ENV !== 'test',
+        });
+        if (!urlCheck.safe) {
+          providerUnavailableReason = urlCheck.reason || 'Company website URL failed safety validation.';
+        } else {
+          const resp = await axios.get(company.website, {
+            timeout: 4500,
+            maxContentLength: 512 * 1024,
+            responseType: 'text',
+            validateStatus: (s) => s >= 200 && s < 400,
+          });
+          const html = typeof resp.data === 'string' ? resp.data : '';
+          const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+          const descMatch =
+            html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i) ||
+            html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i);
+          const kwMatch =
+            html.match(/<meta[^>]+name=["']keywords["'][^>]+content=["']([^"']+)["']/i);
+          fetchedMeta = {
+            title: titleMatch ? stripTags(titleMatch[1]).slice(0, 140) : undefined,
+            description: descMatch ? stripTags(descMatch[1]).slice(0, 400) : undefined,
+            keywords: kwMatch ? stripTags(kwMatch[1]).slice(0, 200) : undefined,
+            sourceUrl: company.website,
+          };
+        }
+      } catch (err: any) {
+        providerUnavailableReason = `Public company connector unavailable (${err?.message || 'network error'}).`;
+      }
+    } else {
+      providerUnavailableReason = 'No official company website URL on file.';
+    }
+
+    // If provider failed and we have a stale cache, return stale cache with explicit stale markers
+    if (providerUnavailableReason && staleCache?.data) {
+      const staleData = staleCache.data as ICompanyResearchProfile;
+      const markStale = (fact: ICompanyResearchFact): ICompanyResearchFact =>
+        fact.status === 'verified' ? { ...fact, status: 'stale' } : fact;
+
+      return {
+        ...staleData,
+        openings,
+        overview: markStale(staleData.overview),
+        industry: markStale(staleData.industry),
+        products: markStale(staleData.products),
+        cacheStatus: 'stale',
+        providerUnavailableReason,
+      };
+    }
+
+    // Build facts with sourceUrl + retrievedAt + conflict detection
+    const storedOverview = company.tagline?.trim();
+    const fetchedOverview = fetchedMeta?.description?.trim();
+    const primarySourceUrl = company.website || company.careerPageUrl || company.linkedinUrl;
+
+    let overviewFact: ICompanyResearchFact;
+    if (storedOverview && fetchedOverview && storedOverview.toLowerCase() !== fetchedOverview.toLowerCase()) {
+      overviewFact = {
+        key: 'overview',
+        label: 'Company Overview',
+        value: fetchedOverview,
+        status: 'conflicting',
+        sourceUrl: fetchedMeta?.sourceUrl,
+        retrievedAt,
+        conflictingValues: [
+          { value: fetchedOverview, sourceUrl: fetchedMeta?.sourceUrl, retrievedAt },
+          { value: storedOverview, sourceUrl: primarySourceUrl, retrievedAt: company.updatedAt?.toISOString() || retrievedAt },
+        ],
+      };
+    } else if (fetchedOverview || storedOverview) {
+      overviewFact = {
+        key: 'overview',
+        label: 'Company Overview',
+        value: fetchedOverview || storedOverview || null,
+        status: 'verified',
+        sourceUrl: fetchedOverview ? fetchedMeta?.sourceUrl : primarySourceUrl,
+        retrievedAt,
+      };
+    } else {
+      overviewFact = {
+        key: 'overview',
+        label: 'Company Overview',
+        value: null,
+        status: 'unknown',
+      };
+    }
+
+    const industryVal = fetchedMeta?.keywords || (company.isStartup ? 'Technology / Startup' : null);
+    const industryFact: ICompanyResearchFact = industryVal
+      ? {
+          key: 'industry',
+          label: 'Industry & Focus',
+          value: industryVal,
+          status: fetchedMeta?.keywords ? 'verified' : 'stale',
+          sourceUrl: fetchedMeta?.keywords ? fetchedMeta.sourceUrl : primarySourceUrl,
+          retrievedAt,
+        }
+      : {
+          key: 'industry',
+          label: 'Industry & Focus',
+          value: null,
+          status: 'unknown',
+        };
+
+    const productsVal = fetchedMeta?.title || (company.tagline ? `${company.name}: ${company.tagline}` : null);
+    const productsFact: ICompanyResearchFact = productsVal
+      ? {
+          key: 'products',
+          label: 'Products & Services',
+          value: productsVal,
+          status: fetchedMeta?.title ? 'verified' : 'stale',
+          sourceUrl: fetchedMeta?.title ? fetchedMeta.sourceUrl : primarySourceUrl,
+          retrievedAt,
+        }
+      : {
+          key: 'products',
+          label: 'Products & Services',
+          value: null,
+          status: 'unknown',
+        };
+
+    const recentDevelopments: ICompanyResearchProfile['recentDevelopments'] = [];
+    if (company.batch) {
+      recentDevelopments.push({
+        title: `Accelerator / Cohort: ${company.batch}`,
+        summary: `Listed in ${company.batch} cohort.`,
+        sourceUrl: primarySourceUrl,
+        retrievedAt,
+        status: primarySourceUrl ? 'verified' : 'stale',
+      });
+    }
+    if (openings.length > 0) {
+      recentDevelopments.push({
+        title: `Active hiring (${openings.length} verified open role${openings.length === 1 ? '' : 's'})`,
+        summary: `Latest role discovered: ${openings[0].title}.`,
+        sourceUrl: openings[0].applicationUrl,
+        retrievedAt: openings[0].discoveredAt,
+        status: 'verified',
+      });
+    }
+
+    const interviewQuestions: ICompanyResearchProfile['interviewQuestions'] = [
+      {
+        question: `Why are you interested in ${company.name}'s current product and engineering direction?`,
+        category: 'company_motivation',
+        sourceUrl: primarySourceUrl,
+        retrievedAt,
+      },
+      ...(openings[0]
+        ? [
+            {
+              question: `Walk through a system or project relevant to the ${openings[0].title} role.`,
+              category: 'role_specific',
+              sourceUrl: openings[0].applicationUrl,
+              retrievedAt: openings[0].discoveredAt,
+            },
+          ]
+        : []),
+    ];
+
+    const expiresAt = new Date(now.getTime() + RESEARCH_CACHE_TTL_MS);
+    const profile: ICompanyResearchProfile = {
+      companyId: companyIdStr,
+      name: company.name,
+      slug: company.slug,
+      domain: company.domain,
+      verificationStatus: company.verificationStatus,
+      overview: overviewFact,
+      industry: industryFact,
+      products: productsFact,
+      recentDevelopments,
+      interviewQuestions,
+      openings,
+      cacheStatus: providerUnavailableReason && !fetchedMeta ? 'unavailable' : 'fresh',
+      cachedAt: retrievedAt,
+      expiresAt: expiresAt.toISOString(),
+      ...(providerUnavailableReason ? { providerUnavailableReason } : {}),
+    };
+
+    await Company.updateOne(
+      { _id: company._id },
+      {
+        $set: {
+          researchCache: {
+            data: profile,
+            cachedAt: now,
+            expiresAt,
+            lastError: providerUnavailableReason,
+          },
+        },
+      }
+    ).catch(() => {});
+
+    return profile;
+  }
+
+  public async getCandidateNote(companyId: string, userId: string): Promise<string> {
+    const doc = await CompanyNote.findOne({ companyId, userId }).lean();
+    return doc?.content || '';
+  }
+
+  public async saveCandidateNote(
+    companyId: string,
+    userId: string,
+    organizationId: string | undefined,
+    content: string
+  ): Promise<{ content: string; updatedAt: string }> {
+    const doc = await CompanyNote.findOneAndUpdate(
+      { companyId, userId },
+      {
+        $set: {
+          organizationId:
+            organizationId && mongoose.Types.ObjectId.isValid(organizationId)
+              ? new mongoose.Types.ObjectId(organizationId)
+              : undefined,
+          content: content.slice(0, 4000),
+        },
+      },
+      { upsert: true, new: true }
+    );
+    return {
+      content: doc.content,
+      updatedAt: doc.updatedAt.toISOString(),
     };
   }
 }

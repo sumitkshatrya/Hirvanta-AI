@@ -222,6 +222,113 @@ export const AnalyticsPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      <CohortAnalyticsSection />
     </div>
   );
 };
+
+function CohortAnalyticsSection() {
+  const [cohort, setCohort] = useState<any>(null);
+  const [sourceFilter, setSourceFilter] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+
+  const loadCohort = async () => {
+    try {
+      const res = await api.get('/analytics/cohort', {
+        params: {
+          source: sourceFilter || undefined,
+          role: roleFilter || undefined,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        },
+      });
+      setCohort(res.data.cohort || null);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    loadCohort();
+  }, []);
+
+  const handleExportCsv = async () => {
+    const res = await api.get('/analytics/cohort/export', { responseType: 'blob' });
+    const url = window.URL.createObjectURL(new Blob([res.data]));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'application-cohort.csv';
+    a.click();
+    window.URL.revokeObjectURL(url);
+  };
+
+  if (!cohort) return null;
+
+  return (
+    <div className="p-6 rounded-2xl surface-panel bg-[#0f131d] border border-slate-800/80 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold text-white">Verified Cohort Analytics &amp; Safe CSV Export</h3>
+          <p className="text-[11px] text-slate-400">
+            Denominator: {cohort.verifiedApplications} unique verified application(s) · User-reported: {cohort.userReportedSubmissions} · Pending: {cohort.pendingOutcomes}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <input
+            type="text"
+            placeholder="Filter source"
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value)}
+            className="input input-bordered input-xs bg-slate-950 border-slate-800 text-slate-200"
+          />
+          <input
+            type="text"
+            placeholder="Filter role"
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            className="input input-bordered input-xs bg-slate-950 border-slate-800 text-slate-200"
+          />
+          <button type="button" onClick={loadCohort} className="btn btn-xs btn-primary">
+            Apply
+          </button>
+          <button type="button" onClick={handleExportCsv} className="btn btn-xs btn-outline">
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      {cohort.insufficientEvidence && (
+        <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300">
+          Insufficient evidence (sample size &lt; 5). Rates may not be representative yet.
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+          <span className="text-slate-400">Reply Rate</span>
+          <div className="text-lg font-bold font-mono text-white">
+            {cohort.replyRate === null ? 'Unavailable' : `${cohort.replyRate}%`}
+          </div>
+        </div>
+        <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+          <span className="text-slate-400">Interview Rate</span>
+          <div className="text-lg font-bold font-mono text-violet-400">
+            {cohort.interviewRate === null ? 'Unavailable' : `${cohort.interviewRate}%`}
+          </div>
+        </div>
+        <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+          <span className="text-slate-400">Offer Rate</span>
+          <div className="text-lg font-bold font-mono text-emerald-400">
+            {cohort.offerRate === null ? 'Unavailable' : `${cohort.offerRate}%`}
+          </div>
+        </div>
+        <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+          <span className="text-slate-400">Avg TTFR</span>
+          <div className="text-lg font-bold font-mono text-blue-400">
+            {cohort.avgTimeToFirstResponseHours === null ? 'Unavailable' : `${cohort.avgTimeToFirstResponseHours}h`}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -30,6 +30,12 @@ export interface ICompanyDocument extends Document {
   verificationMethod?: 'ats_official' | 'domain_dns' | 'manual';
   lastCheckedAt?: Date;
   activeJobCount: number;
+  researchCache?: {
+    data: Record<string, any>;
+    cachedAt: Date;
+    expiresAt: Date;
+    lastError?: string;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -75,9 +81,12 @@ const CompanySchema = new Schema<ICompanyDocument>(
     },
     lastCheckedAt: { type: Date },
     activeJobCount: { type: Number, default: 0 },
+    researchCache: { type: Schema.Types.Mixed },
   },
   { timestamps: true }
 );
+
+CompanySchema.index({ domain: 1 }, { sparse: true });
 
 CompanySchema.index({ atsProvider: 1, atsBoardSlug: 1 });
 CompanySchema.index({ isStartup: 1, isRecentlyFounded: 1, latestJobDiscoveredAt: -1 });

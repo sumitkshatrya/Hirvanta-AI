@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Edit3, Plus, RefreshCw, ShieldCheck, XCircle, Sparkles } from 'lucide-react';
+import { CheckCircle2, Edit3, Plus, RefreshCw, ShieldCheck, XCircle, Sparkles, MessageSquare, Trash2, ArrowRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 
 interface CandidateFact {
@@ -25,11 +26,44 @@ export const CareerTwinPanel: React.FC = () => {
   const [noticeDraft, setNoticeDraft] = useState<string | null>(null);
   const [minLpaDraft, setMinLpaDraft] = useState<string | null>(null);
   const [workAuthDraft, setWorkAuthDraft] = useState<string | null>(null);
+  const [checkInNote, setCheckInNote] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['career-twin'],
     queryFn: async () => (await api.get('/profile/career-twin')).data,
+  });
+
+  const { data: coachRes } = useQuery({
+    queryKey: ['career-coach'],
+    queryFn: async () => (await api.get('/profile/career-twin/coach')).data,
+  });
+
+  const checkInMutation = useMutation({
+    mutationFn: async () =>
+      (await api.post('/profile/career-twin/coach/check-in', { note: checkInNote })).data,
+    onSuccess: () => {
+      setCheckInNote('');
+      qc.invalidateQueries({ queryKey: ['career-coach'] });
+    },
+  });
+
+  const confirmNoteMutation = useMutation({
+    mutationFn: async (payload: { category: string; content: string }) =>
+      (await api.post('/profile/career-twin/memory/notes', payload)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['career-twin'] });
+      qc.invalidateQueries({ queryKey: ['career-coach'] });
+    },
+  });
+
+  const deleteNoteMutation = useMutation({
+    mutationFn: async (noteId: string) =>
+      (await api.delete(`/profile/career-twin/memory/notes/${noteId}`)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['career-twin'] });
+      qc.invalidateQueries({ queryKey: ['career-coach'] });
+    },
   });
 
   const syncMutation = useMutation({
@@ -421,6 +455,98 @@ export const CareerTwinPanel: React.FC = () => {
               </div>
             </div>
           )}
+
+          {/* Phase 13: AI Career Coach & Memory Controls */}
+          <div className="border-t border-base-200 pt-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm font-bold flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-primary" />
+                <span>AI Career Coach — Weekly Check-in &amp; Next Actions</span>
+              </div>
+              <span className="text-[11px] text-base-content/60">
+                Advisory only — never submits or mutates profile without confirmation
+              </span>
+            </div>
+
+            {coachRes?.conflictingFacts?.length > 0 && (
+              <div className="alert alert-warning text-xs py-2">
+                <span>Conflicting facts detected ({coachRes.conflictingFacts.length}). Review your facts above.</span>
+              </div>
+            )}
+
+            {coachRes?.plan?.lastCoachSummary && (
+              <p className="text-xs text-base-content/80 bg-base-200/50 p-3 rounded-lg">
+                {coachRes.plan.lastCoachSummary}
+              </p>
+            )}
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                className="input input-bordered input-sm flex-1"
+                placeholder="Weekly check-in: share progress, blockers, or goals..."
+                value={checkInNote}
+                onChange={(e) => setCheckInNote(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={!checkInNote.trim() || checkInMutation.isPending}
+                onClick={() => checkInMutation.mutate()}
+              >
+                Check In
+              </button>
+            </div>
+
+            {coachRes?.pendingFactSuggestions?.length > 0 && (
+              <div className="p-2.5 rounded-lg bg-info/10 border border-info/30 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span>Save this preference to coaching memory? &ldquo;{coachRes.pendingFactSuggestions[0].content}&rdquo;</span>
+                <button
+                  type="button"
+                  className="btn btn-xs btn-info"
+                  onClick={() => confirmNoteMutation.mutate(coachRes.pendingFactSuggestions[0])}
+                >
+                  Confirm &amp; Store
+                </button>
+              </div>
+            )}
+
+            {(coachRes?.plan?.nextActions || []).length > 0 && (
+              <div className="space-y-2">
+                {coachRes.plan.nextActions.map((act: any) => (
+                  <div key={act.actionId} className="p-3 rounded-xl bg-base-200/40 border border-base-300 flex items-center justify-between gap-3">
+                    <div className="text-xs space-y-0.5">
+                      <div className="font-semibold">{act.title}</div>
+                      <div className="text-base-content/70">{act.whyItMatters}</div>
+                    </div>
+                    <Link to={act.actionRoute || '/career-growth'} className="btn btn-xs btn-outline gap-1 shrink-0">
+                      <span>Open</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {(memory?.approvedMemoryNotes || []).length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-base-content/70">Stored Coaching Memory Notes</div>
+                {memory.approvedMemoryNotes.map((n: any) => (
+                  <div key={n.noteId} className="flex items-center justify-between gap-2 text-xs p-2 rounded bg-base-200/30">
+                    <span>[{n.category}] {n.content}</span>
+                    <button
+                      type="button"
+                      onClick={() => deleteNoteMutation.mutate(n.noteId)}
+                      className="btn btn-xs btn-ghost text-error"
+                      title="Delete coaching memory"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </>
       )}
     </div>

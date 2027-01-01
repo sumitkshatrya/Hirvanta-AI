@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { RecruiterContact, IRecruiterContactDocument } from '../models/RecruiterContact';
 import { OutreachMessage, IOutreachMessageDocument } from '../models/OutreachMessage';
+import { Application } from '../models/Application';
 import { EmailAccount, IEmailAccountDocument } from '../models/EmailAccount';
 import { CandidateProfile, ICandidateProfileDocument } from '../models/CandidateProfile';
 import { Job, IJobDocument } from '../models/Job';
@@ -346,5 +347,120 @@ If you prefer not to receive future messages regarding open roles, reply 'Unsubs
     }
     logger.info(`Recorded opt-out for recruiter email: ${email}`);
     return contacts.length > 0;
+  }
+
+  /**
+   * Sends a user-confirmed follow-up on an existing application after rechecking opt-out,
+   * reply arrival, rejection/withdrawal, recipient match, and duplicate click idempotency.
+   */
+  public async sendApplicationFollowUp(params: {
+    userId: string;
+    recruiterId: string;
+    applicationId: string;
+    subject: string;
+    body: string;
+    idempotencyKey: string;
+    confirmedByUser: boolean;
+    draftOpenedAt?: Date;
+    confirmWrongRecipient?: boolean;
+  }) {
+    if (!params.confirmedByUser) {
+      throw Object.assign(new Error('Explicit user confirmation is required for each follow-up send.'), { statusCode: 400 });
+    }
+
+    const existingDup = await OutreachMessage.findOne({
+      userId: params.userId,
+      subject: params.subject,
+      recruiterId: params.recruiterId,
+      status: { $in: ['sent', 'delivered'] },
+      createdAt: { $gte: new Date(Date.now() - 5 * 60 * 1000) },
+    });
+    if (existingDup) {
+      return { message: existingDup, duplicateSuppressed: true };
+    }
+
+    const [recruiter, application] = await Promise.all([
+      RecruiterContact.findOne({ _id: params.recruiterId, userId: params.userId }),
+      Application.findOne({ _id: params.applicationId, userId: params.userId }).populate('jobId', 'title company'),
+    ]);
+
+    if (!recruiter) {
+      throw Object.assign(new Error('Recruiter contact not found'), { statusCode: 404 });
+    }
+    if (recruiter.optOut) {
+      throw Object.assign(new Error('Follow-up blocked: recruiter has opted out / unsubscribed.'), { statusCode: 403 });
+    }
+    if (!application) {
+      throw Object.assign(new Error('Linked application not found'), { statusCode: 404 });
+    }
+    if (['rejected', 'withdrawn'].includes(application.status)) {
+      throw Object.assign(new Error(`Follow-up cancelled: application is ${application.status}.`), { statusCode: 409 });
+    }
+
+    const appCompany = String((application.jobId as any)?.company || '').toLowerCase();
+    const recCompany = String(recruiter.company || '').toLowerCase();
+    if (appCompany && recCompany && !appCompany.includes(recCompany) && !recCompany.includes(appCompany) && !params.confirmWrongRecipient) {
+      throw Object.assign(
+        new Error(`Recipient company (${recruiter.company}) does not match application company (${(application.jobId as any)?.company}).`),
+        { statusCode: 400 }
+      );
+    }
+
+    if (params.draftOpenedAt) {
+      const replyInTimeline = (application.timeline || []).some(
+        (t: any) =>
+          t.changedAt &&
+          new Date(t.changedAt).getTime() > params.draftOpenedAt!.getTime() &&
+          /reply|interview|offer|reject/i.test(`${t.status} ${t.notes || ''}`)
+      );
+      if (replyInTimeline) {
+        throw Object.assign(new Error('Reply arrived while draft was open; stale follow-up cancelled.'), { statusCode: 409 });
+      }
+    }
+
+    const emailAccount = await EmailAccount.findOne({ userId: params.userId, isActive: true, isVerified: true });
+    if (!emailAccount) {
+      throw Object.assign(
+        new Error('No verified Gmail OAuth or SMTP email account connected.'),
+        { statusCode: 400 }
+      );
+    }
+
+    let externalMessageId = '';
+    if (emailAccount.provider === 'gmail' && emailAccount.accessTokenEncrypted) {
+      const gmailResult = await GoogleOAuthService.getInstance().sendGmail(emailAccount, {
+        to: recruiter.email,
+        subject: params.subject,
+        body: params.body,
+      });
+      externalMessageId = gmailResult.messageId;
+    } else {
+      throw Object.assign(new Error('Active email provider is not configured for sending.'), { statusCode: 400 });
+    }
+
+    const msg = await OutreachMessage.create({
+      userId: params.userId,
+      organizationId: recruiter.organizationId,
+      recruiterId: recruiter._id,
+      jobId: (application.jobId as any)?._id,
+      channel: 'email',
+      subject: params.subject,
+      body: params.body,
+      status: 'sent',
+      sentAt: new Date(),
+      externalMessageId,
+    });
+
+    recruiter.lastContactedAt = new Date();
+    await recruiter.save();
+
+    application.timeline.push({
+      status: application.status,
+      changedAt: new Date(),
+      notes: `Follow-up sent to ${recruiter.email} (${params.subject})`,
+    });
+    await application.save();
+
+    return { message: msg, duplicateSuppressed: false };
   }
 }

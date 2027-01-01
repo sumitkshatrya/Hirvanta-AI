@@ -120,4 +120,23 @@ export class RecruiterController {
     await recruiterService.handleOptOut(email.trim(), scopedUserId);
     res.json({ success: true, message: `Email ${email.trim()} has been unsubscribed from your recruiter outreach.` });
   }
+
+  public static async sendFollowUp(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const { recruiterId, applicationId, subject, body, idempotencyKey, confirmedByUser, draftOpenedAt } = req.body || {};
+    if (!recruiterId || !applicationId || !subject || !body) {
+      res.status(400).json({ success: false, message: 'recruiterId, applicationId, subject, and body are required' });
+      return;
+    }
+    const result = await recruiterService.sendApplicationFollowUp({
+      userId: req.userId!,
+      recruiterId,
+      applicationId,
+      subject,
+      body,
+      idempotencyKey: idempotencyKey || `${recruiterId}:${applicationId}`,
+      confirmedByUser: Boolean(confirmedByUser),
+      draftOpenedAt: draftOpenedAt ? new Date(draftOpenedAt) : undefined,
+    });
+    res.json({ success: true, ...result });
+  }
 }

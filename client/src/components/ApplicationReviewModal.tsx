@@ -57,6 +57,8 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
   if (!application) return null;
 
   const targetJob = job || (typeof application.jobId === 'object' ? application.jobId : null);
+  const targetRisk = targetJob?.riskAssessment;
+  const isHighRiskBlocked = targetRisk?.status === 'high_risk';
   const tailoredVersion =
     typeof application.tailoredResumeId === 'object' ? application.tailoredResumeId : null;
 
@@ -160,6 +162,31 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
             <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
+            </div>
+          )}
+
+          {targetRisk && (targetRisk.status === 'high_risk' || targetRisk.status === 'review_required') && (
+            <div
+              className={`p-3 rounded-xl border flex items-start gap-2 ${
+                isHighRiskBlocked
+                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+              }`}
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-semibold">
+                  {isHighRiskBlocked
+                    ? 'High-Risk Listing: Automated Submission Blocked'
+                    : 'Suspicious Listing Signals Detected'}
+                </div>
+                <p className="opacity-90">
+                  {targetRisk.reasons
+                    ?.filter((r: any) => r.severity !== 'info')
+                    .map((r: any) => `${r.code}: ${r.summary}`)
+                    .join(' | ')}
+                </p>
+              </div>
             </div>
           )}
 

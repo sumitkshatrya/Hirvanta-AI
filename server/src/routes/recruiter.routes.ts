@@ -16,5 +16,6 @@ router.get('/contacts', asyncHandler(RecruiterController.listContacts));
 router.post('/discover', asyncHandler(RecruiterController.discoverContacts));
 router.get('/messages', asyncHandler(RecruiterController.listMessages));
 router.post('/send', asyncHandler(RecruiterController.sendOutreach));
+router.post('/follow-up/send', asyncHandler(RecruiterController.sendFollowUp));
 
 export default router;

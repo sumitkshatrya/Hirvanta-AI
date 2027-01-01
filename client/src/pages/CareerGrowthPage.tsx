@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 export const CareerGrowthPage: React.FC = () => {
   const qc = useQueryClient();
   const [targetRole, setTargetRole] = useState('Full Stack MERN Developer');
+  const [weeklyHoursBudget, setWeeklyHoursBudget] = useState(8);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -15,7 +16,7 @@ export const CareerGrowthPage: React.FC = () => {
 
   const analyzeMutation = useMutation({
     mutationFn: async () =>
-      (await api.post('/career-studio/growth/analyze', { targetRole })).data,
+      (await api.post('/career-studio/growth/analyze', { targetRole, weeklyHoursBudget })).data,
     onSuccess: () => {
       setErrorMsg(null);
       qc.invalidateQueries({ queryKey: ['career-growth'] });
@@ -23,6 +24,18 @@ export const CareerGrowthPage: React.FC = () => {
     onError: (err: any) => {
       setErrorMsg(err?.response?.data?.message || err.message || 'Skill gap analysis failed.');
     },
+  });
+
+  const classifyMutation = useMutation({
+    mutationFn: async (payload: { reportId: string; skill: string; candidateHasSkill?: boolean; requirementType?: 'required' | 'preferred' }) =>
+      (await api.patch(`/career-studio/growth/reports/${payload.reportId}/classify`, payload)).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['career-growth'] }),
+  });
+
+  const toggleTaskMutation = useMutation({
+    mutationFn: async (payload: { roadmapId: string; taskKey: string; completed: boolean }) =>
+      (await api.patch(`/career-studio/growth/roadmaps/${payload.roadmapId}/task`, payload)).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['career-growth'] }),
   });
 
   const latestReport = data?.reports?.[0];
@@ -47,6 +60,17 @@ export const CareerGrowthPage: React.FC = () => {
             onChange={(e) => setTargetRole(e.target.value)}
             placeholder="Target Role"
           />
+          <label className="flex items-center gap-1.5 text-xs text-slate-400">
+            <span>Hrs/wk:</span>
+            <input
+              type="number"
+              min={1}
+              max={60}
+              className="input input-bordered input-sm w-16 surface-subpanel bg-slate-950 border-slate-800 text-adaptive text-slate-200"
+              value={weeklyHoursBudget}
+              onChange={(e) => setWeeklyHoursBudget(Math.max(1, Math.min(60, Number(e.target.value) || 2)))}
+            />
+          </label>
           <button
             type="button"
             className="btn btn-primary btn-sm gap-2"
@@ -100,16 +124,27 @@ export const CareerGrowthPage: React.FC = () => {
                   <div>
                     <div className="text-sm font-medium text-adaptive text-white">{item.skill}</div>
                     <div className="text-[11px] text-slate-400">
-                      Seen in {item.demandCount} roles ({item.demandPercent}%) • {item.priority}
+                      Seen in {item.demandCount} roles ({item.demandPercent}%) • {item.requirementType || 'required'} • {item.priority}
                     </div>
                   </div>
-                  <span
-                    className={`badge badge-sm ${
-                      item.candidateHasSkill ? 'badge-success' : 'badge-warning'
-                    }`}
-                  >
-                    {item.candidateHasSkill ? 'Verified' : 'Gap'}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        classifyMutation.mutate({
+                          reportId: latestReport._id,
+                          skill: item.skill,
+                          candidateHasSkill: !item.candidateHasSkill,
+                        })
+                      }
+                      className={`badge badge-sm cursor-pointer ${
+                        item.candidateHasSkill ? 'badge-success' : 'badge-warning'
+                      }`}
+                      title="Click to override skill classification"
+                    >
+                      {item.candidateHasSkill ? 'Verified' : 'Gap'}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -123,7 +158,12 @@ export const CareerGrowthPage: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {(latestRoadmap.phases || []).map((p: any) => (
                   <div key={p.phase} className="p-4 rounded-xl surface-subpanel bg-slate-950/70 border border-slate-800 space-y-2">
-                    <div className="text-xs font-bold text-blue-400 uppercase">{p.title}</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-blue-400 uppercase">{p.title}</div>
+                      {typeof p.allocatedHours === 'number' && (
+                        <span className="text-[10px] font-mono text-slate-400">{p.allocatedHours}h / {latestRoadmap.weeklyHoursBudget * 4}h</span>
+                      )}
+                    </div>
                     <div className="flex flex-wrap gap-1">
                       {(p.focusSkills || []).map((s: string) => (
                         <span key={s} className="badge badge-xs badge-outline">
@@ -131,11 +171,35 @@ export const CareerGrowthPage: React.FC = () => {
                         </span>
                       ))}
                     </div>
-                    <ul className="list-disc list-inside text-xs text-slate-300 space-y-1">
-                      {(p.milestones || []).map((m: string, i: number) => (
-                        <li key={i}>{m}</li>
-                      ))}
-                    </ul>
+                    {Array.isArray(p.tasks) && p.tasks.length > 0 ? (
+                      <ul className="space-y-1.5 text-xs text-slate-300">
+                        {p.tasks.map((t: any) => (
+                          <li key={t.taskKey} className="flex items-start gap-2">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(t.completed)}
+                              onChange={(e) =>
+                                toggleTaskMutation.mutate({
+                                  roadmapId: latestRoadmap._id,
+                                  taskKey: t.taskKey,
+                                  completed: e.target.checked,
+                                })
+                              }
+                              className="checkbox checkbox-xs checkbox-primary mt-0.5"
+                            />
+                            <span className={t.completed ? 'line-through text-slate-500' : ''}>
+                              {t.title} ({t.estimatedHours}h)
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <ul className="list-disc list-inside text-xs text-slate-300 space-y-1">
+                        {(p.milestones || []).map((m: string, i: number) => (
+                          <li key={i}>{m}</li>
+                        ))}
+                      </ul>
+                    )}
                     {p.deliverableProject && (
                       <div className="text-[11px] text-emerald-300 pt-1 border-t border-slate-800">
                         Deliverable: {p.deliverableProject}

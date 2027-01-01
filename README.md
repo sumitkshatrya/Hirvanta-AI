@@ -46,6 +46,12 @@ Hirvanta AI is a full-stack, multi-tenant autonomous career automation SaaS plat
 - **Multi-Tenant Security**: JWT authentication, `bcrypt` password hashing (cost 12), AES-256-GCM credential encryption (`crypto.ts`), tenant isolation middleware, RBAC (`admin` routes), strict production CORS allowlist, and rate limiting.
 - **21-View Responsive UI**: React 18 + Tailwind CSS + DaisyUI interface supporting Dark & Light themes across desktop, tablet, and mobile viewports.
 
+### 6. AI Career Intelligence Suite (Phases 9–19)
+- **Job Scam Screening**: Versioned risk assessment (`insufficient_evidence`, `no_detected_signals`, `review_required`, `high_risk`), ATS host recognition, pre-dispatch blocking, false-positive reporting, and automatic reassessment on listing edits.
+- **Company Research**: Domain & ID disambiguation, 24h cached public facts with `sourceUrl` & retrieval dates, conflict/stale/unknown flags, and isolated per-user private notes.
+- **Adaptive AI Mock Interviews & Career Coach**: English & Hinglish mock rounds with transparent rubrics and grounded sample answers, 30/60/90-day skill-gap roadmaps respecting weekly hour budgets, and evidence-linked coaching with explicit memory controls.
+- **Salary Negotiation, Follow-Up & Analytics**: Deterministic INR/LPA/monthly offer comparison with unsent counteroffer drafts, timezone/working-day recruiter follow-up assistant, deduplicated cohort analytics with formula-safe CSV export, opt-in Resume A/B experiments, and Mobile PWA offline shell.
+
 ---
 
 ## Monorepo Architecture

@@ -5,12 +5,14 @@ import { sanitizeHttpUrl } from '../lib/url';
 import { getCompanyDirectUrl, getJobPostUrl } from '../lib/companyLinks';
 import { InterviewStudioPanel } from '../components/InterviewStudioPanel';
 import { ApplicationDetailModal } from '../components/ApplicationDetailModal';
+import { CompanyResearchPanel } from '../components/CompanyResearchPanel';
 
 export const InterviewTrackerPage: React.FC = () => {
   const [interviews, setInterviews] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedInterview, setSelectedInterview] = useState<any>(null);
+  const [researchTarget, setResearchTarget] = useState<{ jobId?: string; companyName?: string } | null>(null);
 
   const fetchInterviews = async () => {
     setLoading(true);
@@ -142,12 +144,39 @@ export const InterviewTrackerPage: React.FC = () => {
                         <span>Company Page</span>
                       </a>
                     )}
+                    {app.jobId?._id && (
+                      <button
+                        type="button"
+                        onClick={() => setResearchTarget({ jobId: app.jobId._id, companyName: app.jobId.company })}
+                        className="text-violet-400 hover:underline font-medium"
+                      >
+                        Company Research
+                      </button>
+                    )}
                   </div>
                   <span>Updated: {new Date(app.updatedAt).toLocaleString()}</span>
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {researchTarget && (
+        <div className="p-5 rounded-2xl surface-panel bg-[#0f131d] border border-violet-500/30 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-white">
+              Company Research — {researchTarget.companyName || 'Employer'}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setResearchTarget(null)}
+              className="text-xs text-slate-400 hover:text-white"
+            >
+              Close
+            </button>
+          </div>
+          <CompanyResearchPanel jobId={researchTarget.jobId} />
         </div>
       )}
 

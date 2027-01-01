@@ -7,6 +7,7 @@ import { Application } from '../models/Application';
 import { OutreachMessage } from '../models/OutreachMessage';
 import { Notification } from '../models/Notification';
 import { enrichApplicationDocuments } from '../utils/jobEnrichment';
+import { computeCohortAnalytics, exportCohortCsv } from '../services/ApplicationAnalyticsService';
 import { IDashboardMetrics } from '@hirvanta/shared';
 
 export class AnalyticsController {
@@ -218,5 +219,42 @@ export class AnalyticsController {
       feed: notifications,
       recentApplications: recentApps,
     });
+  }
+
+  public static async getCohortAnalytics(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const apps = await Application.find({ userId: req.userId })
+      .select('jobId status appliedAt createdAt submissionResult tailoredResumeId timeline interviewDetails offerDetails')
+      .populate('jobId', 'title source')
+      .lean();
+
+    const cohort = computeCohortAnalytics(apps, {
+      source: typeof req.query.source === 'string' ? req.query.source : undefined,
+      role: typeof req.query.role === 'string' ? req.query.role : undefined,
+      resumeVersionId: typeof req.query.resumeVersionId === 'string' ? req.query.resumeVersionId : undefined,
+      fromDate: typeof req.query.from === 'string' ? new Date(req.query.from) : undefined,
+      toDate: typeof req.query.to === 'string' ? new Date(req.query.to) : undefined,
+      timezone: typeof req.query.timezone === 'string' ? req.query.timezone : 'UTC',
+    });
+
+    res.json({ success: true, cohort });
+  }
+
+  public static async exportCohortCsv(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const apps = await Application.find({ userId: req.userId })
+      .select('jobId status appliedAt createdAt submissionResult tailoredResumeId timeline interviewDetails offerDetails')
+      .populate('jobId', 'title source')
+      .lean();
+
+    const cohort = computeCohortAnalytics(apps, {
+      source: typeof req.query.source === 'string' ? req.query.source : undefined,
+      role: typeof req.query.role === 'string' ? req.query.role : undefined,
+      resumeVersionId: typeof req.query.resumeVersionId === 'string' ? req.query.resumeVersionId : undefined,
+      timezone: typeof req.query.timezone === 'string' ? req.query.timezone : 'UTC',
+    });
+
+    const csv = exportCohortCsv(cohort);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="application-cohort.csv"');
+    res.send(csv);
   }
 }

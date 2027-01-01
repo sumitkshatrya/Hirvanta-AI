@@ -19,6 +19,7 @@ import { QueueService } from './QueueService';
 import { PLAN_CATALOG } from './BillingService';
 import { User } from '../models/User';
 import { logger } from '../utils/logger';
+import { assessJobRisk } from './jobRiskScreening';
 import { QUEUE_NAMES, SubmissionMethod } from '@hirvanta/shared';
 
 export interface AutopilotStats {
@@ -429,9 +430,11 @@ export class AutonomousHunterService {
               else if (job.source === 'workable') submissionMethod = 'workable_api';
 
               // Only auto-submit if enabled, plan permits autonomous submission, AND requireApprovalBeforeSubmit is false
+              const risk = assessJobRisk(job);
               if (
                 process.env.ENABLE_PROVIDER_SUBMISSION === 'true' && !leaseLost && search.enabled && settings.enabled &&
                 job.employerVerified && job.listingStatus === 'active' &&
+                risk.status !== 'high_risk' && risk.status !== 'review_required' &&
                 plan.limits.allowAutonomousSubmission &&
                 !settings.requireApprovalBeforeSubmit
               ) {

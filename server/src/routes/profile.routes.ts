@@ -34,6 +34,9 @@ router.post('/upload-resume', upload.single('resume'), asyncHandler(ProfileContr
 router.get('/resumes', asyncHandler(ProfileController.listResumes));
 router.get('/resume-versions', asyncHandler(ProfileController.listResumeVersions));
 router.get('/resume-versions/compare', asyncHandler(ProfileController.compareResumeVersions));
+router.get('/resume-experiments', asyncHandler(ProfileController.listResumeExperiments));
+router.post('/resume-experiments', asyncHandler(ProfileController.createResumeExperiment));
+router.patch('/resume-experiments/:id/status', asyncHandler(ProfileController.updateResumeExperimentStatus));
 router.get('/resume-versions/:id/download', asyncHandler(ProfileController.downloadResumeVersion));
 router.get('/resume-versions/:id/export', asyncHandler(ProfileController.downloadResumeVersion));
 router.delete('/resume-versions/:id', asyncHandler(ProfileController.deleteResumeVersion));
@@ -45,6 +48,12 @@ router.get('/documents/history', asyncHandler(ProfileController.getDocumentHisto
 router.get('/career-twin', asyncHandler(ProfileController.getCareerTwin));
 router.post('/career-twin/sync', asyncHandler(ProfileController.syncCareerTwin));
 router.post('/career-twin/memory', asyncHandler(ProfileController.updateCareerMemory));
+router.post('/career-twin/memory/notes', asyncHandler(ProfileController.addCareerMemoryNote));
+router.patch('/career-twin/memory/notes/:noteId', asyncHandler(ProfileController.updateCareerMemoryNote));
+router.delete('/career-twin/memory/notes/:noteId', asyncHandler(ProfileController.deleteCareerMemoryNote));
+router.get('/career-twin/coach', asyncHandler(ProfileController.getCareerCoach));
+router.post('/career-twin/coach/check-in', asyncHandler(ProfileController.submitCoachCheckIn));
+router.patch('/career-twin/coach/actions', asyncHandler(ProfileController.updateCoachActions));
 router.post('/facts', asyncHandler(ProfileController.addFact));
 router.patch('/facts/:factId', asyncHandler(ProfileController.verifyOrEditFact));
 router.get('/export', asyncHandler(ProfileController.exportAccountData));

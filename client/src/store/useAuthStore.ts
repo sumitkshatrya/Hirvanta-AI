@@ -45,7 +45,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isLoading: true,
 
   setAuth: (user, token) => {
-    if (get().token !== token || get().user?.id !== user.id) queryClient.clear();
+    if (get().token !== token || get().user?.id !== user.id) {
+      queryClient.clear();
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_USER_CACHE' });
+      }
+    }
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('hirvanta_user', JSON.stringify(user));
       localStorage.setItem('hirvanta_token', token);
@@ -55,6 +60,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: () => {
     queryClient.clear();
+    if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) {
+      navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_USER_CACHE' });
+    }
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem('hirvanta_user');
       localStorage.removeItem('hirvanta_token');

@@ -7,6 +7,7 @@ import {
   ListingStatus,
   SubmissionMethod,
   JOB_SOURCES,
+  IListingRiskAssessment,
 } from '@hirvanta/shared';
 
 export interface IJobDocument extends Document {
@@ -55,6 +56,7 @@ export interface IJobDocument extends Document {
   lastVerifiedAt?: Date;
   expiresAt?: Date;
   verificationHttpStatus?: number;
+  riskAssessment?: IListingRiskAssessment;
   rawData?: Record<string, any>;
   embedding?: number[];
   createdAt: Date;
@@ -147,6 +149,7 @@ const JobSchema = new Schema<IJobDocument>(
     lastVerifiedAt: { type: Date, index: true },
     expiresAt: { type: Date },
     verificationHttpStatus: { type: Number },
+    riskAssessment: { type: Schema.Types.Mixed },
     rawData: { type: Schema.Types.Mixed },
     embedding: [{ type: Number }],
   },

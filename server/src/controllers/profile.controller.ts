@@ -2,6 +2,8 @@ import { Response } from 'express';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { AuthenticatedRequest } from '../middleware/auth';
+import { ResumeExperiment } from '../models/ResumeExperiment';
+import { ResumeExperimentService } from '../services/ResumeExperimentService';
 import {
   AgentExecutionState,
   Application,
@@ -347,6 +349,78 @@ export class ProfileController {
       validated
     );
     res.json({ success: true, memory });
+  }
+
+  public static async getCareerCoach(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const jobId = typeof req.query.jobId === 'string' ? req.query.jobId : undefined;
+    const result = await careerTwinService.getOrGenerateCoaching({
+      userId: req.userId!,
+      organizationId: req.organizationId,
+      jobId,
+    });
+    res.json({ success: true, ...result });
+  }
+
+  public static async submitCoachCheckIn(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const checkInNote = typeof req.body?.note === 'string' ? req.body.note : '';
+    const goals = Array.isArray(req.body?.goals) ? req.body.goals.map(String) : undefined;
+    const jobId = typeof req.body?.jobId === 'string' ? req.body.jobId : undefined;
+    const result = await careerTwinService.getOrGenerateCoaching({
+      userId: req.userId!,
+      organizationId: req.organizationId,
+      checkInNote,
+      goals,
+      jobId,
+    });
+    res.json({ success: true, ...result });
+  }
+
+  public static async updateCoachActions(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const goals = Array.isArray(req.body?.goals) ? req.body.goals.map(String) : undefined;
+    const nextActions = Array.isArray(req.body?.nextActions) ? req.body.nextActions : undefined;
+    const plan = await careerTwinService.updateCoachActions({
+      userId: req.userId!,
+      goals,
+      nextActions,
+    });
+    res.json({ success: true, plan });
+  }
+
+  public static async addCareerMemoryNote(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const category = req.body?.category || 'preference';
+    const content = typeof req.body?.content === 'string' ? req.body.content : '';
+    if (!content.trim()) {
+      res.status(400).json({ success: false, message: 'Note content is required' });
+      return;
+    }
+    const result = await careerTwinService.addConfirmedMemoryNote({
+      userId: req.userId!,
+      category,
+      content,
+    });
+    res.status(201).json({ success: true, ...result });
+  }
+
+  public static async updateCareerMemoryNote(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const content = typeof req.body?.content === 'string' ? req.body.content : '';
+    if (!content.trim()) {
+      res.status(400).json({ success: false, message: 'Note content is required' });
+      return;
+    }
+    const result = await careerTwinService.updateMemoryNote({
+      userId: req.userId!,
+      noteId: req.params.noteId,
+      content,
+    });
+    res.json({ success: true, ...result });
+  }
+
+  public static async deleteCareerMemoryNote(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const result = await careerTwinService.deleteMemoryNote({
+      userId: req.userId!,
+      noteId: req.params.noteId,
+    });
+    res.json({ success: true, ...result });
   }
 
   public static async addFact(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -769,5 +843,53 @@ export class ProfileController {
       deleted: true,
       message: 'Account and all associated personal data deleted permanently.',
     });
+  }
+
+  public static async listResumeExperiments(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const exps = await ResumeExperiment.find({ userId: req.userId }).sort({ createdAt: -1 }).lean();
+    const svc = new ResumeExperimentService();
+    const evaluated = await Promise.all(
+      exps.map((e: any) => svc.evaluateExperiment(req.userId!, String(e._id)))
+    );
+    res.json({ success: true, experiments: evaluated });
+  }
+
+  public static async createResumeExperiment(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const { name, targetRoleCohort, variantAVersionId, variantBVersionId, primaryMetric, observationWindowDays } = req.body || {};
+    if (!name || !targetRoleCohort || !variantAVersionId || !variantBVersionId) {
+      res.status(400).json({ success: false, message: 'name, targetRoleCohort, variantAVersionId, and variantBVersionId are required' });
+      return;
+    }
+    const svc = new ResumeExperimentService();
+    const result = await svc.createExperiment({
+      userId: req.userId!,
+      organizationId: req.organizationId,
+      name,
+      targetRoleCohort,
+      variantAVersionId,
+      variantBVersionId,
+      primaryMetric,
+      observationWindowDays,
+    });
+    res.status(201).json({ success: true, ...result });
+  }
+
+  public static async updateResumeExperimentStatus(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ success: false, message: 'Invalid experiment ID' });
+      return;
+    }
+    const status = req.body?.status;
+    if (!['active', 'paused', 'ended'].includes(status)) {
+      res.status(400).json({ success: false, message: 'status must be active, paused, or ended' });
+      return;
+    }
+    const svc = new ResumeExperimentService();
+    const experiment = await svc.updateStatus({
+      userId: req.userId!,
+      experimentId: req.params.id,
+      status,
+    });
+    res.json({ success: true, experiment });
   }
 }

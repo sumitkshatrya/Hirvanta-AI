@@ -489,6 +489,132 @@ export const ResumeStudioPanel: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ResumeExperimentsSection versions={versions} />
     </div>
   );
 };
+
+function ResumeExperimentsSection({ versions }: { versions: any[] }) {
+  const qc = useQueryClient();
+  const [expName, setExpName] = useState('');
+  const [cohort, setCohort] = useState('Full Stack Developer');
+  const [varA, setVarA] = useState('');
+  const [varB, setVarB] = useState('');
+  const [expError, setExpError] = useState<string | null>(null);
+
+  const { data: expRes } = useQuery({
+    queryKey: ['resume-experiments'],
+    queryFn: async () => (await api.get('/profile/resume-experiments')).data,
+  });
+
+  const createExp = useMutation({
+    mutationFn: async () =>
+      (
+        await api.post('/profile/resume-experiments', {
+          name: expName,
+          targetRoleCohort: cohort,
+          variantAVersionId: varA,
+          variantBVersionId: varB,
+        })
+      ).data,
+    onSuccess: () => {
+      setExpError(null);
+      setExpName('');
+      qc.invalidateQueries({ queryKey: ['resume-experiments'] });
+    },
+    onError: (err: any) => setExpError(err?.response?.data?.message || err.message),
+  });
+
+  const statusMut = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: 'active' | 'paused' | 'ended' }) =>
+      (await api.patch(`/profile/resume-experiments/${id}/status`, { status })).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['resume-experiments'] }),
+  });
+
+  const experiments: any[] = expRes?.experiments || [];
+
+  return (
+    <div className="border-t border-slate-800 pt-4 space-y-3">
+      <div className="text-xs font-bold text-white">Resume A/B Experiments (Opt-In, Reversible, No Auto-Promote)</div>
+      {expError && <div className="text-xs text-rose-400">{expError}</div>}
+      <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
+        <input
+          type="text"
+          placeholder="Experiment Name"
+          value={expName}
+          onChange={(e) => setExpName(e.target.value)}
+          className="input input-bordered input-xs bg-slate-950 border-slate-800 text-slate-200"
+        />
+        <input
+          type="text"
+          placeholder="Target Role Cohort"
+          value={cohort}
+          onChange={(e) => setCohort(e.target.value)}
+          className="input input-bordered input-xs bg-slate-950 border-slate-800 text-slate-200"
+        />
+        <select
+          value={varA}
+          onChange={(e) => setVarA(e.target.value)}
+          className="select select-bordered select-xs bg-slate-950 border-slate-800 text-slate-200"
+        >
+          <option value="">Variant A (Fact-Checked)</option>
+          {versions.map((v) => (
+            <option key={v._id} value={v._id}>{v.tailoredHeadline || v._id}</option>
+          ))}
+        </select>
+        <select
+          value={varB}
+          onChange={(e) => setVarB(e.target.value)}
+          className="select select-bordered select-xs bg-slate-950 border-slate-800 text-slate-200"
+        >
+          <option value="">Variant B (Fact-Checked)</option>
+          {versions.map((v) => (
+            <option key={v._id} value={v._id}>{v.tailoredHeadline || v._id}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          disabled={!expName.trim() || !varA || !varB || createExp.isPending}
+          onClick={() => createExp.mutate()}
+          className="btn btn-xs btn-primary"
+        >
+          Start A/B Test
+        </button>
+      </div>
+
+      {experiments.map((item) => (
+        <div key={item.experiment._id} className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-xs space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-white">
+              {item.experiment.name} ({item.experiment.targetRoleCohort}) — {item.experiment.status}
+            </span>
+            <div className="flex gap-1.5">
+              {item.experiment.status === 'active' && (
+                <button type="button" onClick={() => statusMut.mutate({ id: item.experiment._id, status: 'paused' })} className="btn btn-xs btn-outline">
+                  Pause
+                </button>
+              )}
+              {item.experiment.status === 'paused' && (
+                <button type="button" onClick={() => statusMut.mutate({ id: item.experiment._id, status: 'active' })} className="btn btn-xs btn-outline">
+                  Resume
+                </button>
+              )}
+              {item.experiment.status !== 'ended' && (
+                <button type="button" onClick={() => statusMut.mutate({ id: item.experiment._id, status: 'ended' })} className="btn btn-xs btn-outline btn-error">
+                  End
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="flex gap-4 text-slate-300 font-mono text-[11px]">
+            <span>A: {item.variantA.assigned} apps ({item.variantA.replyRate ?? '—'}% reply)</span>
+            <span>B: {item.variantB.assigned} apps ({item.variantB.replyRate ?? '—'}% reply)</span>
+          </div>
+          <p className="text-[11px] text-amber-300">{item.uncertaintyNote}</p>
+          <p className="text-[11px] text-slate-400">{item.confoundingNote}</p>
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -23,6 +23,8 @@ export interface IResumeVersionDocument extends Document {
   qualityFeedback?: string[];
   changesSummary: string[];
   isFactuallyAccurate: boolean;
+  isApprovedImmutable?: boolean;
+  isArchived?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -53,6 +55,8 @@ const ResumeVersionSchema = new Schema<IResumeVersionDocument>(
     qualityFeedback: [{ type: String }],
     changesSummary: [{ type: String }],
     isFactuallyAccurate: { type: Boolean, default: true },
+    isApprovedImmutable: { type: Boolean, default: true },
+    isArchived: { type: Boolean, default: false },
   },
   {
     timestamps: true,

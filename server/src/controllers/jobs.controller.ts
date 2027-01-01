@@ -21,6 +21,9 @@ import { JobQuerySchema, JobSearchPreferenceSchema, QUEUE_NAMES } from '@hirvant
 import { AuthenticatedRequest } from '../middleware/auth';
 import { attachCompanyCareerUrlsToJobs } from '../utils/jobEnrichment';
 import { toCompanySlug } from '../utils/companyLinks';
+import { assessJobRisk, computeListingRiskHash } from '../services/jobRiskScreening';
+import { JobRiskReport } from '../models/JobRiskReport';
+import { logAuditEvent } from '../middleware/audit';
 import { logger } from '../utils/logger';
 
 const discoveryService = new JobDiscoveryService();
@@ -268,6 +271,12 @@ export class JobsController {
       return;
     }
 
+    const currentHash = computeListingRiskHash(job);
+    if (!job.riskAssessment || job.riskAssessment.listingHash !== currentHash) {
+      job.riskAssessment = assessJobRisk(job, new Date(), job.riskAssessment);
+      await job.save().catch(() => {});
+    }
+
     const [enrichedJobs, company, verifications] = await Promise.all([
       attachCompanyCareerUrlsToJobs([job]),
       Company.findOne(
@@ -308,6 +317,86 @@ export class JobsController {
       verification: result,
       job: enrichedJobs[0] || job,
       verifications,
+    });
+  }
+
+  public static async reassessJobRisk(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ success: false, message: 'Invalid job ID' });
+      return;
+    }
+    const job = await Job.findById(req.params.id);
+    if (!job) {
+      res.status(404).json({ success: false, message: 'Job not found' });
+      return;
+    }
+    job.riskAssessment = assessJobRisk(job, new Date(), job.riskAssessment);
+    await job.save();
+    res.json({
+      success: true,
+      riskAssessment: job.riskAssessment,
+      job,
+    });
+  }
+
+  public static async reportRiskFalsePositive(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ success: false, message: 'Invalid job ID' });
+      return;
+    }
+    const schema = z.object({
+      reportedReason: z.string().trim().min(3).max(200),
+      notes: z.string().trim().max(1000).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: 'Valid reportedReason (3-200 chars) is required.' });
+      return;
+    }
+    const job = await Job.findById(req.params.id);
+    if (!job) {
+      res.status(404).json({ success: false, message: 'Job not found' });
+      return;
+    }
+    const currentRisk = job.riskAssessment && job.riskAssessment.listingHash === computeListingRiskHash(job)
+      ? job.riskAssessment
+      : assessJobRisk(job, new Date(), job.riskAssessment);
+
+    await JobRiskReport.findOneAndUpdate(
+      { jobId: job._id, userId: req.userId, listingHash: currentRisk.listingHash },
+      {
+        $set: {
+          organizationId: req.organizationId ? new mongoose.Types.ObjectId(req.organizationId) : undefined,
+          assessmentVersion: currentRisk.version,
+          reportedReason: parsed.data.reportedReason,
+          notes: parsed.data.notes,
+        },
+      },
+      { upsert: true, new: true }
+    );
+
+    const reportCount = await JobRiskReport.countDocuments({
+      jobId: job._id,
+      listingHash: currentRisk.listingHash,
+    });
+
+    job.riskAssessment = {
+      ...currentRisk,
+      falsePositiveReportCount: reportCount,
+      lastFalsePositiveReportAt: new Date().toISOString(),
+    };
+    await job.save();
+
+    await logAuditEvent(req, 'JOB_RISK_FALSE_POSITIVE_REPORT', 'Job', job._id.toString(), {
+      status: currentRisk.status,
+      listingHash: currentRisk.listingHash,
+      reportCount,
+    });
+
+    res.json({
+      success: true,
+      message: 'False-positive report recorded for review.',
+      riskAssessment: job.riskAssessment,
     });
   }
 

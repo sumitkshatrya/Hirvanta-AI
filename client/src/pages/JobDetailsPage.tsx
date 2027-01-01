@@ -22,6 +22,7 @@ import { api } from '../lib/api';
 import { sanitizeHttpUrl } from '../lib/url';
 import { formatJobSourceLabel, getCompanyDirectUrl, getJobPostUrl } from '../lib/companyLinks';
 import { ApplicationReviewModal } from '../components/ApplicationReviewModal';
+import { CompanyResearchPanel } from '../components/CompanyResearchPanel';
 
 export const JobDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -33,6 +34,7 @@ export const JobDetailsPage: React.FC = () => {
   const [verifying, setVerifying] = useState(false);
   const [applying, setApplying] = useState(false);
   const [reviewApplication, setReviewApplication] = useState<any | null>(null);
+  const [activeTab, setActiveTab] = useState<'overview' | 'research'>('overview');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'warn' | 'error'; msg: string } | null>(null);
 
   const [retry, setRetry] = useState(0);
@@ -377,7 +379,39 @@ export const JobDetailsPage: React.FC = () => {
           </div>
         )}
 
-          {verifications.length > 0 && (
+          <div className="flex items-center gap-2 border-b border-slate-800/80 pb-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('overview')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                activeTab === 'overview'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+              }`}
+            >
+              Overview
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('research')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                activeTab === 'research'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+              }`}
+            >
+              Research
+            </button>
+          </div>
+
+          {activeTab === 'research' ? (
+            <CompanyResearchPanel
+              companyId={company?._id || job.companyId}
+              jobId={job._id}
+            />
+          ) : (
+            <div className="space-y-6">
+              {verifications.length > 0 && (
             <div className="pt-2 border-t border-slate-800/70 space-y-1.5">
               <span className="text-[10px] uppercase text-slate-500 font-semibold block">
                 Verification Check History ({verifications.length})
@@ -399,6 +433,8 @@ export const JobDetailsPage: React.FC = () => {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
             </div>
           )}
       </div>

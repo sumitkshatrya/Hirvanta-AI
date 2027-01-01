@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { useAuthStore } from './store/useAuthStore';
 import { Sidebar } from './components/Sidebar';
 import { Navbar } from './components/Navbar';
+import { PwaStatusBar } from './components/PwaStatusBar';
 import { LandingPage } from './pages/LandingPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { DiscoverJobsPage } from './pages/DiscoverJobsPage';
@@ -104,6 +105,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           subtitle={subtitle}
           onToggleSidebar={() => setIsMobileMenuOpen((prev) => !prev)}
         />
+        <PwaStatusBar />
         <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
     </div>

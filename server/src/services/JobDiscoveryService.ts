@@ -1,4 +1,5 @@
 import { formatDescription } from './jobDescription';
+import { assessJobRisk } from './jobRiskScreening';
 import axios from 'axios';
 import mongoose from 'mongoose';
 import { Job, IJobDocument } from '../models/Job';
@@ -1582,6 +1583,13 @@ export class JobDiscoveryService {
               listingStatus: 'unverified',
               postingDate: payload.postingDate,
               discoveredAt: now,
+              riskAssessment: assessJobRisk({
+                ...payload,
+                country: normalizedCountry,
+                contactEmail,
+                contactPhone,
+                companyWebsite,
+              }, now),
               rawData: payload.rawData,
             },
           },
@@ -1660,6 +1668,7 @@ export class JobDiscoveryService {
       if ((!existing.employmentType || existing.employmentType === 'unknown') && payload.employmentType && payload.employmentType !== 'unknown') {
         existing.employmentType = payload.employmentType;
       }
+      existing.riskAssessment = assessJobRisk(existing, new Date(), existing.riskAssessment);
       await existing.save();
       return false;
     }
@@ -1693,6 +1702,11 @@ export class JobDiscoveryService {
       duplicateHash,
       isExpired: false,
       listingStatus: 'unverified',
+      riskAssessment: assessJobRisk({
+        ...payload,
+        contactEmail,
+        contactPhone: payload.contactPhone || payload.companyPhone,
+      }),
       postingDate: payload.postingDate,
       discoveredAt: now,
       rawData: payload.rawData,

@@ -179,7 +179,196 @@ export const OffersPage: React.FC = () => {
           }}
         />
       )}
+
+      <OfferNegotiationAssistant />
     </div>
   );
 };
+
+function OfferNegotiationAssistant() {
+  const [scenarios, setScenarios] = useState<any[]>([]);
+  const [mixedCurrencyNote, setMixedCurrencyNote] = useState<string | null>(null);
+  const [companyName, setCompanyName] = useState('');
+  const [roleTitle, setRoleTitle] = useState('');
+  const [currency, setCurrency] = useState('INR');
+  const [fixedAmount, setFixedAmount] = useState('12');
+  const [fixedUnit, setFixedUnit] = useState<'lpa' | 'annual' | 'monthly'>('lpa');
+  const [oneTimeBonus, setOneTimeBonus] = useState('1');
+  const [targetFixedAnnual, setTargetFixedAnnual] = useState('1500000');
+  const [draftLang, setDraftLang] = useState<'en' | 'hinglish'>('en');
+  const [draftText, setDraftText] = useState('');
+
+  const loadScenarios = async () => {
+    try {
+      const res = await api.get('/career-studio/offers');
+      setScenarios(res.data.offers || []);
+      setMixedCurrencyNote(res.data.comparison?.mixedCurrencyNote || null);
+    } catch {
+      // ignore initial load error
+    }
+  };
+
+  useEffect(() => {
+    loadScenarios();
+  }, []);
+
+  const handleAddScenario = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!companyName.trim() || !roleTitle.trim()) return;
+    await api.post('/career-studio/offers', {
+      companyName: companyName.trim(),
+      roleTitle: roleTitle.trim(),
+      currency,
+      fixedAmount: Number(fixedAmount) || 0,
+      fixedUnit,
+      oneTimeBonus: Number(oneTimeBonus) || 0,
+      oneTimeBonusUnit: fixedUnit,
+    });
+    setCompanyName('');
+    setRoleTitle('');
+    await loadScenarios();
+  };
+
+  const handleDraft = async (offer: any) => {
+    const res = await api.post('/career-studio/offers/counteroffer-draft', {
+      companyName: offer.companyName,
+      roleTitle: offer.roleTitle,
+      currency: offer.breakdown.currency,
+      currentFixedAnnual: offer.breakdown.annualFixed,
+      targetFixedAnnual: Number(targetFixedAnnual) || offer.breakdown.annualFixed,
+      language: draftLang,
+    });
+    setDraftText(res.data.draft || '');
+  };
+
+  return (
+    <div className="p-6 rounded-2xl surface-panel bg-[#0f131d] border border-slate-800/80 space-y-5">
+      <div>
+        <h3 className="text-base font-bold text-white">Offer Comparison &amp; Salary Negotiation Assistant</h3>
+        <p className="text-xs text-slate-400 mt-1">
+          Deterministic breakdown of monthly gross fixed, recurring cash, first-year cash, and CTC. Drafts are private and never auto-sent.
+        </p>
+      </div>
+
+      <form onSubmit={handleAddScenario} className="grid grid-cols-1 sm:grid-cols-7 gap-2.5 text-xs">
+        <input
+          type="text"
+          placeholder="Company"
+          value={companyName}
+          onChange={(e) => setCompanyName(e.target.value)}
+          className="input input-bordered input-sm bg-slate-950 border-slate-800 text-slate-200"
+          required
+        />
+        <input
+          type="text"
+          placeholder="Role"
+          value={roleTitle}
+          onChange={(e) => setRoleTitle(e.target.value)}
+          className="input input-bordered input-sm bg-slate-950 border-slate-800 text-slate-200"
+          required
+        />
+        <select
+          value={currency}
+          onChange={(e) => setCurrency(e.target.value)}
+          className="select select-bordered select-sm bg-slate-950 border-slate-800 text-slate-200"
+        >
+          <option value="INR">INR</option>
+          <option value="USD">USD</option>
+        </select>
+        <input
+          type="number"
+          step="0.1"
+          placeholder="Fixed"
+          value={fixedAmount}
+          onChange={(e) => setFixedAmount(e.target.value)}
+          className="input input-bordered input-sm bg-slate-950 border-slate-800 text-slate-200"
+        />
+        <input
+          type="number"
+          step="0.1"
+          placeholder="Joining Bonus"
+          value={oneTimeBonus}
+          onChange={(e) => setOneTimeBonus(e.target.value)}
+          className="input input-bordered input-sm bg-slate-950 border-slate-800 text-slate-200"
+        />
+        <select
+          value={fixedUnit}
+          onChange={(e) => setFixedUnit(e.target.value as any)}
+          className="select select-bordered select-sm bg-slate-950 border-slate-800 text-slate-200"
+        >
+          <option value="lpa">LPA</option>
+          <option value="annual">Annual</option>
+          <option value="monthly">Monthly</option>
+        </select>
+        <button type="submit" className="btn btn-primary btn-sm">Add Offer</button>
+      </form>
+
+      {mixedCurrencyNote && (
+        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300">
+          {mixedCurrencyNote}
+        </div>
+      )}
+
+      {scenarios.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="table table-xs text-xs">
+            <thead>
+              <tr className="text-slate-400">
+                <th>Company / Role</th>
+                <th>Monthly Gross Fixed</th>
+                <th>Recurring Cash</th>
+                <th>First-Year Cash</th>
+                <th>CTC</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {scenarios.map((s) => (
+                <tr key={s._id} className="border-slate-800">
+                  <td className="font-semibold text-white">{s.companyName} — {s.roleTitle}</td>
+                  <td>{s.breakdown.currency} {s.breakdown.monthlyGrossFixed.toLocaleString()}</td>
+                  <td>{s.breakdown.currency} {s.breakdown.recurringCash.toLocaleString()}</td>
+                  <td>{s.breakdown.currency} {s.breakdown.firstYearCash.toLocaleString()}</td>
+                  <td>{s.breakdown.currency} {s.breakdown.ctc.toLocaleString()}</td>
+                  <td>
+                    <button type="button" onClick={() => handleDraft(s)} className="btn btn-xs btn-outline">
+                      Draft Counteroffer
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+        <input
+          type="number"
+          value={targetFixedAnnual}
+          onChange={(e) => setTargetFixedAnnual(e.target.value)}
+          placeholder="Target Annual Fixed"
+          className="input input-bordered input-sm bg-slate-950 border-slate-800 text-slate-200"
+        />
+        <select
+          value={draftLang}
+          onChange={(e) => setDraftLang(e.target.value as 'en' | 'hinglish')}
+          className="select select-bordered select-sm bg-slate-950 border-slate-800 text-slate-200"
+        >
+          <option value="en">English Counteroffer</option>
+          <option value="hinglish">Hinglish Counteroffer</option>
+        </select>
+      </div>
+
+      {draftText && (
+        <textarea
+          rows={6}
+          value={draftText}
+          onChange={(e) => setDraftText(e.target.value)}
+          className="w-full p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200"
+        />
+      )}
+    </div>
+  );
+}
 

@@ -24,5 +24,7 @@ router.get('/', authenticateJwt, asyncHandler(JobsController.listJobs));
 router.post('/discover', authenticateJwt, discoveryRateLimiter, asyncHandler(JobsController.triggerDiscovery));
 router.get('/:id', authenticateJwt, asyncHandler(JobsController.getJobById));
 router.post('/:id/verify', authenticateJwt, discoveryRateLimiter, asyncHandler(JobsController.verifyJob));
+router.post('/:id/reassess-risk', authenticateJwt, enforceTenantIsolation, asyncHandler(JobsController.reassessJobRisk));
+router.post('/:id/risk-report', authenticateJwt, enforceTenantIsolation, asyncHandler(JobsController.reportRiskFalsePositive));
 
 export default router;

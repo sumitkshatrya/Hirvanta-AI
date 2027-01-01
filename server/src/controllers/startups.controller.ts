@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { Company } from '../models/Company';
@@ -110,6 +111,53 @@ export class StartupsController {
       success: true,
       message: `Saved ${email} (${companyName}) to Recruiter Hub.`,
       contact,
+    });
+  }
+
+  public static async getCompanyResearch(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const companyId = typeof req.query.companyId === 'string' ? req.query.companyId : undefined;
+    const jobId = typeof req.query.jobId === 'string' ? req.query.jobId : undefined;
+    const domain = typeof req.query.domain === 'string' ? req.query.domain : undefined;
+    const slug = typeof req.query.slug === 'string' ? req.query.slug : undefined;
+    const forceRefresh = req.query.refresh === 'true';
+
+    const research = await startupService.getCompanyResearch(
+      { companyId, jobId, domain, slug },
+      { forceRefresh }
+    );
+
+    if (!research) {
+      res.status(404).json({ success: false, message: 'Company record not found for research.' });
+      return;
+    }
+
+    const note = req.userId
+      ? await startupService.getCandidateNote(research.companyId, req.userId)
+      : '';
+
+    res.json({
+      success: true,
+      research,
+      privateNote: note,
+    });
+  }
+
+  public static async saveCompanyNote(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!mongoose.Types.ObjectId.isValid(req.params.companyId)) {
+      res.status(400).json({ success: false, message: 'Invalid company ID' });
+      return;
+    }
+    const content = typeof req.body?.content === 'string' ? req.body.content : '';
+    const saved = await startupService.saveCandidateNote(
+      req.params.companyId,
+      req.userId!,
+      req.organizationId,
+      content
+    );
+    res.json({
+      success: true,
+      privateNote: saved.content,
+      updatedAt: saved.updatedAt,
     });
   }
 }
